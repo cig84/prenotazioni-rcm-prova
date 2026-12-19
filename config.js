@@ -1,0 +1,17 @@
+// Unico file da modificare: incolla qui i dati del tuo progetto Firebase
+// e l'email dell'account Google che gestirà la pagina (la guida spiega dove trovarli).
+
+export const CONFIG = {
+  // Email dell'account Google del presidente. Deve essere uguale a quella scritta in firestore.rules.
+  adminEmail: "cigfra84@gmail.com",
+
+  // Dati dell'app web di Firebase (Impostazioni progetto > Le tue app > Configurazione SDK).
+  firebase: {
+apiKey: "AIzaSyB3KqJ1FYU4Q3ZdWol8PxOnQ3TxMjZmmqs",
+  authDomain: "prenotazioni-roma-club-madrid.firebaseapp.com",
+  projectId: "prenotazioni-roma-club-madrid",
+  storageBucket: "prenotazioni-roma-club-madrid.firebasestorage.app",
+  messagingSenderId: "13353201110",
+  appId: "1:13353201110:web:600058ed32291f45174877"
+  }
+};
