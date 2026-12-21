@@ -133,3 +133,5 @@ code.sel{display:block;padding:.55rem .75rem;border-radius:8px;background:var(--
   .stub .day{font-size:2.3rem}
   .tbody{padding:.8rem}
 }
+.phone{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:.5rem}
+@media (max-width:420px){.phone{grid-template-columns:minmax(0,1fr)}}

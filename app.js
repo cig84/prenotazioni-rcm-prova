@@ -2,6 +2,7 @@ import {initializeApp} from "https://www.gstatic.com/firebasejs/10.12.5/firebase
 import {getAuth,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-auth.js";
 import {getFirestore,collection,doc,onSnapshot,setDoc,updateDoc,writeBatch} from "https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore.js";
 import {CONFIG} from "./config.js";
+import {DIAL} from "./prefissi.js";
 
 const $app=document.getElementById("app");
 const configured=!!CONFIG&&!/INSERISCI/.test(JSON.stringify(CONFIG));
@@ -20,7 +21,7 @@ let db=null,auth=null;
 
 const ui={
   open:null,step:"form",errs:[],limitMsg:"",draft:null,scrollTo:null,
-  form:{q:1,nome:"",cognome:"",email:"",tel:""},
+  form:{q:1,nome:"",cognome:"",email:"",cc:"IT",tel:""},req:{rid:"",rejecting:false,mail:""},
   nm:{title:"",date:"",time:"",limit:25},nmErr:[],
   editId:null,edit:null,editErr:[],delId:null,
   bkMatch:null,bk:{seats:1,nome:"",cognome:"",email:"",tel:"",editId:null},bkErr:[],bdelId:null,mailFor:null,
@@ -42,6 +43,56 @@ const isPast=m=>m.date<todayStr();
 const validEmail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s).trim());
 const isAdmin=()=>!!(user&&user.email&&CONFIG.adminEmail&&user.email.toLowerCase()===String(CONFIG.adminEmail).toLowerCase());
 function sumFor(id,list){let t=0;(list||bookings).forEach(b=>{if(b.matchId===id)t+=Number(b.seats)||0;});return t;}
+
+/* ---- Limite per richiesta e prefissi telefonici ---- */
+const MAX_PER=10;
+const COUNTRIES=(()=>{
+  let dn=null;
+  try{dn=new Intl.DisplayNames(["it"],{type:"region"});}catch(e){}
+  return Object.keys(DIAL).map(iso=>{
+    let name=iso;try{if(dn)name=dn.of(iso)||iso;}catch(e){}
+    return {iso:iso,name:name,code:DIAL[iso]};
+  }).sort((a,b)=>a.name.localeCompare(b.name,"it"));
+})();
+function checkPhone(num){
+  const raw=String(num).trim();
+  if(/^(\+|00)/.test(raw))return "Scrivi il numero senza prefisso internazionale: lo scegli dalla lista.";
+  const digits=raw.replace(/[\s.\-()]/g,"");
+  if(!/^\d{5,12}$/.test(digits))return "Inserisci un numero di telefono valido, da 5 a 12 cifre e senza prefisso.";
+  return "";
+}
+function fullPhone(iso,num){
+  const c=COUNTRIES.find(x=>x.iso===iso)||COUNTRIES.find(x=>x.iso==="IT");
+  return "+"+c.code+" "+String(num).replace(/[\s.\-()]/g,"");
+}
+
+/* ---- Link di gestione contenuto nella mail di richiesta ---- */
+function newRid(){
+  const a=new Uint8Array(10);crypto.getRandomValues(a);
+  return Array.from(a,x=>(x%36).toString(36)).join("");
+}
+function encodeReq(o){
+  return btoa(unescape(encodeURIComponent(JSON.stringify(o)))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+}
+function decodeReq(hh){
+  try{
+    let b=hh.slice("richiesta-".length).replace(/-/g,"+").replace(/_/g,"/");
+    while(b.length%4)b+="=";
+    const o=JSON.parse(decodeURIComponent(escape(atob(b))));
+    const s=Number(o.s);
+    if(!/^[a-z0-9]{8,32}$/.test(String(o.r))||!o.m||!Number.isInteger(s)||s<1||s>MAX_PER)return null;
+    if(!o.n||!o.c||!validEmail(o.e)||!o.t)return null;
+    return {r:String(o.r),m:String(o.m),s:s,n:String(o.n),c:String(o.c),e:String(o.e),t:String(o.t)};
+  }catch(e){return null;}
+}
+async function sendMail(to,subject,body){
+  if(!CONFIG.mailerUrl)throw {code:"no-mailer"};
+  const idToken=await auth.currentUser.getIdToken();
+  const res=await fetch(CONFIG.mailerUrl,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},
+    body:JSON.stringify({idToken:idToken,to:to,subject:subject,body:body,name:S.club,replyTo:S.email})});
+  const j=await res.json();
+  if(!j.ok)throw {code:"mailer",message:j.error};
+}
 
 function add(el,c){
   if(c===null||c===undefined||c===false)return;
@@ -77,6 +128,7 @@ function mailto(to,subject,body){
 /* ---- Navigazione e disegno ---- */
 function route(){
   const hh=location.hash.replace(/^#/,"");
+  if(hh.indexOf("richiesta-")===0)return {view:"admin",tab:"richiesta",hh:hh};
   if(hh.indexOf("gestione")!==0)return {view:"public"};
   if(hh==="gestione-impostazioni")return {view:"admin",tab:"impostazioni"};
   if(hh.indexOf("gestione-prenotazioni")===0)return {view:"admin",tab:"prenotazioni",mid:hh.slice("gestione-prenotazioni-".length)};
@@ -163,13 +215,13 @@ function matchCard(m){
     isOpen&&canBook?(ui.step==="draft"&&ui.draft&&ui.draft.mid===m.id?draftPanel(m):formPanel(m)):null);
 }
 function formPanel(m){
-  const r=rem(m);
-  ui.form.q=Math.min(Math.max(1,ui.form.q),Math.max(r,1));
+  const r=rem(m),maxQ=Math.min(MAX_PER,r);
+  ui.form.q=Math.min(Math.max(1,ui.form.q),Math.max(maxQ,1));
   const qEl=h("span",{class:"qn","aria-live":"polite"},String(ui.form.q));
   const msg=h("p",{class:"msg",role:"status"},ui.limitMsg);
   const bump=delta=>{
     let q=ui.form.q+delta;ui.limitMsg="";
-    if(q>r){q=r;ui.limitMsg="Hai raggiunto il limite: restano solo "+plural(r)+".";}
+    if(q>maxQ){q=maxQ;ui.limitMsg=r<MAX_PER?"Hai raggiunto il limite: restano solo "+plural(r)+".":"Puoi richiedere al massimo "+MAX_PER+" posti per prenotazione.";}
     if(q<1)q=1;
     ui.form.q=q;qEl.textContent=String(q);msg.textContent=ui.limitMsg;
   };
@@ -182,11 +234,12 @@ function formPanel(m){
       if(!f.nome.trim())errs.push("Inserisci il nome.");
       if(!f.cognome.trim())errs.push("Inserisci il cognome.");
       if(!validEmail(f.email))errs.push("Inserisci un indirizzo email valido.");
-      if(f.tel.replace(/\D/g,"").length<6)errs.push("Inserisci un numero di telefono valido.");
-      if(f.q>rem(m))errs.push("Hai raggiunto il limite: restano solo "+plural(rem(m))+".");
+      const pe=checkPhone(f.tel);if(pe)errs.push(pe);
+      if(f.q>MAX_PER)errs.push("Puoi richiedere al massimo "+MAX_PER+" posti per prenotazione.");
+      else if(f.q>rem(m))errs.push("Hai raggiunto il limite: restano solo "+plural(rem(m))+".");
       ui.errs=errs;
       if(!errs.length){
-        ui.draft={mid:m.id,q:f.q,remBefore:rem(m),nome:f.nome.trim(),cognome:f.cognome.trim(),email:f.email.trim(),tel:f.tel.trim()};
+        ui.draft={mid:m.id,rid:newRid(),q:f.q,remBefore:rem(m),nome:f.nome.trim(),cognome:f.cognome.trim(),email:f.email.trim(),tel:fullPhone(f.cc,f.tel)};
         ui.step="draft";
       }
       ui.scrollTo="panel-"+m.id;
@@ -199,10 +252,19 @@ function formPanel(m){
         h("button",{type:"button","aria-label":"Un posto in meno",onClick:()=>bump(-1)},"−"),
         qEl,
         h("button",{type:"button","aria-label":"Un posto in più",onClick:()=>bump(1)},"+")),
-      h("p",{class:"hint"},"Disponibili: "+plural(r)+"."),
+      h("p",{class:"hint"},"Disponibili: "+plural(r)+". Massimo "+MAX_PER+" posti per richiesta."),
       msg),
     h("div",{class:"grid2"},fld("f-nome","Nome","text","nome","given-name"),fld("f-cognome","Cognome","text","cognome","family-name")),
-    h("div",{class:"grid2"},fld("f-email","Email","email","email","email",{inputmode:"email"}),fld("f-tel","Telefono","tel","tel","tel",{inputmode:"tel"})),
+    fld("f-email","Email","email","email","email",{inputmode:"email"}),
+    h("div",{class:"f"},
+      h("label",{for:"f-tel"},"Telefono"),
+      h("div",{class:"phone"},
+        (()=>{
+          const sel=h("select",{id:"f-cc","aria-label":"Prefisso internazionale",autocomplete:"tel-country-code",onChange:e=>{ui.form.cc=e.target.value;}},
+            COUNTRIES.map(c=>h("option",{value:c.iso},c.name+" (+"+c.code+")")));
+          sel.value=ui.form.cc;return sel;
+        })(),
+        h("input",{id:"f-tel",type:"tel",inputmode:"tel",autocomplete:"tel-national",placeholder:"Numero senza prefisso",value:ui.form.tel,required:true,onInput:e=>{ui.form.tel=e.target.value;}}))),
     errList(ui.errs),
     S.email?h("button",{class:"btn pri",type:"submit"},"Prepara la richiesta"):h("p",{class:"note"},"Le richieste via email non sono ancora attive. Riprova più tardi."));
 }
@@ -211,8 +273,10 @@ function draftPanel(m){
   const subject="Richiesta prenotazione: "+m.title+" del "+shortDate(m.date);
   const body=["Buongiorno,","vorrei prenotare per "+m.title+", "+longDate(m.date)+" alle "+m.time+".","",
     "Posti richiesti: "+d.q,"Posti rimasti prima di questa richiesta: "+d.remBefore,"",
-    "Nome: "+d.nome,"Cognome: "+d.cognome,"Email: "+d.email,"Telefono: "+d.tel,"","Grazie."].join("\n");
-  const ta=h("textarea",{id:"d-body",rows:11,readonly:true,value:body});
+    "Nome: "+d.nome,"Cognome: "+d.cognome,"Email: "+d.email,"Telefono: "+d.tel,"","Grazie.","",
+    "---","Per il presidente: accetta o rifiuta questa richiesta da qui:",
+    location.origin+location.pathname+"#richiesta-"+encodeReq({r:d.rid,m:m.id,s:d.q,n:d.nome,c:d.cognome,e:d.email,t:d.tel})].join("\n");
+  const ta=h("textarea",{id:"d-body",rows:14,readonly:true,value:body});
   return h("div",{class:"panel",id:"panel-"+m.id},
     h("h3",null,"Ultimo passo: invia la mail"),
     h("div",{class:"draft"},
@@ -223,7 +287,7 @@ function draftPanel(m){
         h("a",{class:"btn pri",href:mailto(S.email,subject,body)},"Apri l'app di posta"),
         h("button",{class:"btn",type:"button",onClick:e=>copyText(body,e.currentTarget,ta)},"Copia il messaggio"),
         h("button",{class:"btn",type:"button",onClick:e=>copyText(S.email,e.currentTarget,null)},"Copia l'indirizzo")),
-      h("p",{class:"note"},"La richiesta vale solo dopo che hai inviato la mail. Il presidente la valuta e ti risponde con la conferma. I posti risultano occupati solo dopo la sua conferma."),
+      h("p",{class:"note"},"La richiesta vale solo dopo che hai inviato la mail. Non cancellare il link in fondo al messaggio: serve al presidente per accettarla o rifiutarla. I posti risultano occupati solo dopo la sua conferma."),
       h("div",{class:"acts"},h("button",{class:"btn",type:"button",onClick:()=>{ui.step="form";ui.scrollTo="panel-"+m.id;render();}},"Modifica i dati"))));
 }
 
@@ -281,7 +345,7 @@ function adminView(r){
   return shell("Gestione",right,{body:[
     h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2]))),
     banners(),
-    r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r.mid):adminImpostazioni()]});
+    r.tab==="richiesta"?requestView(r.hh):r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r.mid):adminImpostazioni()]});
 }
 function banners(){
   const out=[];
@@ -375,6 +439,94 @@ function matchRow(m,past){
           b.delete(mref(m.id));
           await b.commit();ui.delId=null;})},"Conferma l'eliminazione"),
         h("button",{class:"btn sm",type:"button",onClick:()=>{ui.delId=null;render();}},"Annulla"))):null);
+}
+
+/* ---- Richiesta ricevuta per email: accetta o rifiuta ---- */
+function rejectMail(m,q){
+  const subject="Richiesta di prenotazione non accettata: "+m.title+" del "+shortDate(m.date);
+  const body=["Ciao "+q.n+",","purtroppo non possiamo accettare la tua richiesta di "+plural(q.s)+" per "+m.title+", "+longDate(m.date)+".","",
+    "Motivo: ","","Se vuoi, puoi rispondere a questa mail per qualsiasi chiarimento.",S.club].join("\n");
+  return {subject:subject,body:body,href:mailto(q.e,subject,body)};
+}
+async function sendConfirm(m,b){
+  ui.req.mail="sending";render();
+  const cm=confirmMail(m,b);
+  try{await sendMail(b.email,cm.subject,cm.body);ui.req.mail="sent";}
+  catch(e){console.error(e);ui.req.mail=e&&e.code==="no-mailer"?"nomailer":"failed";}
+  render();
+}
+function requestView(hh){
+  const q=decodeReq(hh);
+  if(!q)return h("div",{class:"card"},h("h2",null,"Link non valido"),
+    h("p",null,"Il link della richiesta è incompleto o è stato modificato. Chiedi al tifoso di inviare di nuovo la richiesta."),
+    h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:()=>go("gestione")},"Vai alla gestione")));
+  if(ui.req.rid!==q.r)ui.req={rid:q.r,rejecting:false,mail:""};
+  if(!matchesReady||(!bookingsReady&&!bookingsError))return h("p",{class:"hint",role:"status"},"Carico la richiesta…");
+  if(bookingsError)return h("div",{class:"banner bad"},"Non riesco a leggere le prenotazioni, quindi non posso accettare la richiesta.");
+  const m=matches.find(x=>x.id===q.m);
+  if(!m)return h("div",{class:"card"},h("h2",null,"Partita non trovata"),
+    h("p",null,"La partita di questa richiesta non è più in calendario."),
+    h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:()=>go("gestione")},"Vai alla gestione")));
+  const existing=bookings.find(b=>b.id===q.r);
+  const t=sumFor(m.id),free=Math.max(0,m.limit-t);
+  const info=h("div",{class:"card"},
+    h("h2",null,m.title),
+    h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
+    h("div",{class:"kv"},h("span",{class:"lbl"},"Richiedente"),h("span",null,q.n+" "+q.c)),
+    h("div",{class:"kv"},h("span",{class:"lbl"},"Email"),h("span",null,q.e)),
+    h("div",{class:"kv"},h("span",{class:"lbl"},"Telefono"),h("span",null,q.t)),
+    h("div",{class:"kv"},h("span",{class:"lbl"},"Posti richiesti"),h("strong",{class:"ttl"},String(q.s))),
+    h("p",{class:"seats"},plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")));
+  const b={nome:q.n,email:q.e,seats:q.s};
+  const cm=confirmMail(m,b);
+
+  if(existing){
+    const st=ui.req.mail;
+    const manual=h("div",{class:"bk"},
+      h("p",{class:"note"},"Invia tu la conferma dalla tua app di posta."),
+      h("div",{class:"acts"},h("a",{class:"btn pri sm",href:cm.href},"Apri l'app di posta"),
+        h("button",{class:"btn sm",type:"button",onClick:e=>copyText(cm.body,e.currentTarget,null)},"Copia il messaggio")));
+    return h("div",null,info,h("div",{class:"card"},
+      h("h2",null,"Richiesta accettata"),
+      h("p",null,"La prenotazione è salvata e i posti sono scalati."),
+      st==="sent"?h("p",{class:"seats",role:"status"},"Mail di conferma inviata a "+q.e+"."):null,
+      st==="sending"?h("p",{class:"hint",role:"status"},"Invio della mail di conferma…"):null,
+      st==="failed"?h("p",{class:"err",role:"alert"},"La mail di conferma non è partita. Riprova o invia tu il messaggio."):null,
+      st==="nomailer"?h("p",{class:"note"},"L'invio automatico non è configurato."):null,
+      st==="failed"||st==="nomailer"?manual:null,
+      !st&&CONFIG.mailerUrl?h("div",{class:"acts"},h("button",{class:"btn sm",type:"button",disabled:ui.busy,onClick:()=>sendConfirm(m,b)},"Invia la mail di conferma")):null,
+      !st&&!CONFIG.mailerUrl?manual:null,
+      h("div",{class:"acts"},h("button",{class:"btn",type:"button",onClick:()=>go("gestione-prenotazioni-"+m.id)},"Vedi le prenotazioni"))));
+  }
+
+  const notEnough=q.s>free;
+  const rj=rejectMail(m,q);
+  const rta=ui.req.rejecting?h("textarea",{rows:9,readonly:true,value:rj.body,"aria-label":"Testo della mail di rifiuto"}):null;
+  return h("div",null,info,
+    notEnough?h("div",{class:"banner bad",role:"alert"},"I posti non bastano più: ne restano "+free+". Puoi rifiutare la richiesta o alzare il limite della partita."):null,
+    m.closed&&!notEnough?h("div",{class:"banner"},"Le prenotazioni di questa partita sono chiuse. Puoi comunque accettare questa richiesta."):null,
+    h("div",{class:"card"},
+      h("h2",null,"Cosa vuoi fare?"),
+      h("div",{class:"acts"},
+        h("button",{class:"btn pri",type:"button",disabled:ui.busy||notEnough,onClick:()=>{
+          if(sumFor(m.id)+q.s>m.limit){ui.err="I posti non bastano più.";render();return;}
+          run(async()=>{
+            const docData={matchId:m.id,seats:q.s,nome:q.n,cognome:q.c,email:q.e,tel:q.t,createdAt:new Date().toISOString(),via:"link"};
+            const next=bookings.concat([Object.assign({id:q.r},docData)]);
+            const bt=writeBatch(db);
+            bt.set(bref(q.r),docData);
+            bt.update(mref(m.id),{taken:sumFor(m.id,next)});
+            await bt.commit();
+            ui.req.mail="sending";
+            sendConfirm(m,b);
+          });
+        }},"Accetta"),
+        h("button",{class:"btn danger",type:"button",disabled:ui.busy,onClick:()=>{ui.req.rejecting=!ui.req.rejecting;render();}},ui.req.rejecting?"Annulla":"Rifiuta")),
+      ui.req.rejecting?h("div",{class:"bk"},
+        h("p",{class:"note"},"Si apre la tua app di posta con la risposta pronta. Scrivi il motivo dopo \"Motivo:\" e invia."),
+        rta,
+        h("div",{class:"acts"},h("a",{class:"btn pri sm",href:rj.href},"Apri l'app di posta"),
+          h("button",{class:"btn sm",type:"button",onClick:e=>copyText(rj.body,e.currentTarget,rta)},"Copia il messaggio"))):null));
 }
 
 function confirmMail(m,b){
