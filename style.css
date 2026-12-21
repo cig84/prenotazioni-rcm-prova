@@ -135,3 +135,7 @@ code.sel{display:block;padding:.55rem .75rem;border-radius:8px;background:var(--
 }
 .phone{display:grid;grid-template-columns:minmax(0,11rem) minmax(0,1fr);gap:.5rem}
 @media (max-width:420px){.phone{grid-template-columns:minmax(0,1fr)}}
+details.fb{border-top:1px solid var(--line);padding-top:.1rem}
+details.fb summary{cursor:pointer;font-size:.92rem;color:var(--muted);min-height:44px;display:flex;align-items:center}
+details.fb summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+details.fb[open] summary{margin-bottom:.4rem}
