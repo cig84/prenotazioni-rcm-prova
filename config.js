@@ -5,6 +5,10 @@ export const CONFIG = {
   // Email dell'account Google del presidente. Deve essere uguale a quella scritta in firestore.rules.
   adminEmail: "cigfra84@gmail.com",
 
+  // Indirizzo del servizio che invia le mail di conferma (Google Apps Script, vedi la guida).
+  // Lascia vuoto per inviare le conferme a mano dall'app di posta.
+  mailerUrl: "",
+
   // Dati dell'app web di Firebase (Impostazioni progetto > Le tue app > Configurazione SDK).
   firebase: {
 apiKey: "AIzaSyB3KqJ1FYU4Q3ZdWol8PxOnQ3TxMjZmmqs",
