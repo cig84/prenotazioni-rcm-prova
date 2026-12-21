@@ -187,7 +187,7 @@ function publicView(){
   else if(!upcoming.length)list=h("div",{class:"empty"},h("h2",null,"Nessuna partita in calendario"),h("p",{class:"hint"},"Il calendario verrà pubblicato a breve. Ripassa presto."));
   else list=h("section",{class:"list","aria-label":"Partite in programma"},upcoming.map(matchCard));
   return shell("Prenotazioni partite",null,{
-    lead:"Guardiamo la Roma insieme. Scegli la partita, indica quanti posti ti servono e invia la richiesta.",
+    lead:"Vuoi vedere la Roma insieme a noi?",
     body:[
       h("ol",{class:"steps"},
         h("li",null,"Scegli la partita e il numero di posti"),
@@ -205,14 +205,14 @@ function matchCard(m){
   const status=m.closed?"closed":r===0?"full":"open";
   const d=parseD(m.date);
   const pct=m.limit>0?Math.min(100,Math.round(m.taken/m.limit*100)):100;
-  const text=status==="closed"?"Prenotazioni chiuse":status==="full"?"Posti esauriti":"Posti occupati: "+pct+"%";
+  const text=status==="closed"?"Prenotazioni chiuse":status==="full"?"Posti esauriti":"Posti ancora disponibili";
   const canBook=status==="open";
   return h("article",{class:"ticket "+status},
     h("div",{class:"stub","aria-hidden":"true"},h("span",{class:"dow"},GS[d.getDay()]),h("span",{class:"day"},d.getDate()),h("span",{class:"mon"},MS[d.getMonth()])),
     h("div",{class:"tbody"},
       h("h2",{class:"ttl"},m.title),
       h("p",{class:"when"},longDate(m.date)+" · ore "+m.time),
-      h("div",{class:"meter",role:"img","aria-label":pct+"% dei posti occupati"},h("i",{style:"width:"+pct+"%"})),
+      h("div",{class:"meter",role:"img","aria-label":"Occupazione dei posti"},h("i",{style:"width:"+pct+"%"})),
       h("p",{class:"seats"},text),
       canBook?h("div",{class:"tact"},
         h("button",{class:"btn pri",type:"button",onClick:()=>{resetBooking();go("prenota-"+m.id);}},"Prenota")):null));
@@ -221,7 +221,7 @@ function matchCard(m){
 /* ---- Pagina di prenotazione (separata dalla principale) ---- */
 function bookView(mid){
   const cancel=()=>{resetBooking();go("");};
-  const right=h("button",{class:"btn ghost sm",type:"button",onClick:cancel},"Annulla");
+  const right=null;
   const m=matches.find(x=>x.id===mid);
   const inDraft=!!(m&&ui.step==="draft"&&ui.draft&&ui.draft.mid===mid);
   let body;
@@ -323,7 +323,7 @@ function draftPanel(m,cancel){
       h("p",{class:"note"},"La richiesta vale solo dopo che hai inviato la mail. Non cancellare il link in fondo al messaggio: serve al presidente per accettarla o rifiutarla. I posti risultano occupati solo dopo la sua conferma."),
       h("div",{class:"acts"},
         h("button",{class:"btn",type:"button",onClick:()=>{ui.step="form";ui.scrollTo="panel-"+m.id;render();}},"Modifica i dati"),
-        h("button",{class:"btn",type:"button",onClick:cancel},"Torna alla pagina principale"))));
+        h("button",{class:"btn",type:"button",onClick:cancel},"Annulla richiesta"))));
 }
 
 /* ---- Accesso presidente ---- */
@@ -402,14 +402,14 @@ function fld(id,label,type,obj,key,extra){
 }
 function matchFields(obj,p){
   return h("div",{class:"grid2"},
-    fld(p+"-t","Partita","text",obj,"title",{placeholder:"Roma - Lazio",autocomplete:"off"}),
+    fld(p+"-t","Partita","text",obj,"title",{autocomplete:"off"}),
     fld(p+"-d","Data","date",obj,"date"),
     fld(p+"-o","Ora","time",obj,"time"),
     fld(p+"-l","Limite posti","number",obj,"limit",{min:"0",step:"1",inputmode:"numeric"}));
 }
 function checkMatch(o,minLimit){
   const errs=[],title=String(o.title||"").trim(),lim=Number(o.limit);
-  if(!title)errs.push("Scrivi la partita, per esempio Roma - Lazio.");
+  if(!title)errs.push("Scrivi il nome della partita.");
   if(!/^\d{4}-\d{2}-\d{2}$/.test(o.date||""))errs.push("Scegli la data.");
   if(!/^\d{2}:\d{2}$/.test(o.time||""))errs.push("Scegli l'ora.");
   if(String(o.limit).trim()===""||!Number.isInteger(lim)||lim<0)errs.push("Il limite deve essere un numero intero, zero o più.");
@@ -584,14 +584,7 @@ function adminPrenotazioni(mid){
   sel.value=m.id;
   const bk=ui.bk,editing=!!bk.editId;
   const bf=(id,label,type,key,extra)=>h("div",{class:"f"},h("label",{for:id},label),h("input",Object.assign({id:id,type:type,value:bk[key],onInput:e=>{bk[key]=e.target.value;}},extra||{})));
-  return h("div",null,
-    h("div",{class:"card"},
-      h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
-      h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
-      h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
-      h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
-      h("p",{class:"hint"},"Il limite si cambia nella scheda Partite, con Modifica.")),
-    h("form",{class:"card",novalidate:true,onSubmit:e=>{
+  const addForm=h("form",{class:"card",novalidate:true,onSubmit:e=>{
         e.preventDefault();
         const errs=[],seats=Number(bk.seats);
         const old=editing?((bookings.find(b=>b.id===bk.editId)||{}).seats||0):0;
@@ -617,17 +610,25 @@ function adminPrenotazioni(mid){
           ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",editId:null};
         });
       }},
-      h("h2",null,editing?"Modifica prenotazione":"Aggiungi prenotazione confermata"),
-      h("p",{class:"hint"},"Inseriscila dopo aver approvato la richiesta ricevuta per email. I posti vengono scalati subito."),
+      h("h2",null,editing?"Modifica prenotazione":"Aggiungi prenotazione manualmente"),
+      h("p",{class:"hint"},"Usala per una prenotazione ricevuta fuori dalla pagina. I posti vengono scalati subito."),
       h("div",{class:"grid2"},bf("bk-seats","Posti","number","seats",{min:"1",step:"1",inputmode:"numeric"}),bf("bk-nome","Nome","text","nome",{autocomplete:"off"})),
       h("div",{class:"grid2"},bf("bk-cognome","Cognome","text","cognome",{autocomplete:"off"}),bf("bk-tel","Telefono","tel","tel",{inputmode:"tel",autocomplete:"off"})),
       bf("bk-email","Email","email","email",{inputmode:"email",autocomplete:"off"}),
       errList(ui.bkErr),
       h("div",{class:"acts"},
         h("button",{class:"btn pri",type:"submit",disabled:ui.busy||!ready},editing?"Salva le modifiche":"Conferma e scala i posti"),
-        editing?h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",editId:null};ui.bkErr=[];render();}},"Annulla modifica"):null)),
+        editing?h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",editId:null};ui.bkErr=[];render();}},"Annulla modifica"):null));
+  return h("div",null,
+    h("div",{class:"card"},
+      h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
+      h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
+      h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
+      h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
+      h("p",{class:"hint"},"Il limite si cambia nella scheda Partite, con Modifica.")),
     h("h2",{class:"sec"},"Prenotazioni confermate ("+list.length+")"),
-    list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."));
+    list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."),
+    addForm);
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
