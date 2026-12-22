@@ -25,9 +25,9 @@ const ui={
   form:{q:1,nome:"",cognome:"",email:"",cc:"IT",tel:""},
   nm:{title:"",date:"",time:"",limit:25,reply:"",opts:""},nmErr:[],
   editId:null,edit:null,editErr:[],delId:null,
-  bkMatch:null,bk:{seats:1,nome:"",cognome:"",email:"",tel:"",opt:"",editId:null},bkErr:[],bdelId:null,mailFor:null,
+  bkMatch:null,bk:{seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null},bkErr:[],bdelId:null,mailFor:null,
   set:{club:"Roma Club",email:"",defaultLimit:25,defaultReply:DEFAULT_REPLY,applyAll:false},setErr:[],setLoaded:false,
-  reqOpt:{},rejId:null,notice:"",rep:{loading:false,error:"",map:{},key:""},sendErr:"",
+  choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",rep:{loading:false,error:"",map:{},key:""},sendErr:"",
   busy:false,err:"",loginErr:""
 };
 let dirty=false;
@@ -133,9 +133,6 @@ async function copyText(text,btn,ta){
   catch(e){if(ta){ta.focus();ta.select();}btn.textContent="Seleziona e copia";}
   setTimeout(()=>{btn.textContent=old;},2200);
 }
-function mailto(to,subject,body){
-  return "mailto:"+String(to).trim()+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(body.replace(/\n/g,"\r\n"));
-}
 
 /* ---- Navigazione e disegno ---- */
 function route(){
@@ -143,7 +140,7 @@ function route(){
     if(hh.indexOf("prenota-")===0)return {view:"book",mid:hh.slice("prenota-".length)};
   if(hh.indexOf("gestione")!==0)return {view:"public"};
   if(hh==="gestione-impostazioni")return {view:"admin",tab:"impostazioni"};
-  if(hh.indexOf("gestione-prenotazioni")===0)return {view:"admin",tab:"prenotazioni",mid:hh.slice("gestione-prenotazioni-".length)};
+  if(hh.indexOf("gestione-prenotazioni")===0){const t=hh.slice("gestione-prenotazioni-".length).split("_");return {view:"admin",tab:"prenotazioni",mid:t[0],rid:t[1]||""};}
   return {view:"admin",tab:"partite"};
 }
 function go(hh){
@@ -327,16 +324,6 @@ function sentPanel(m,cancel){
     d.mailed==="ok"?h("p",{class:"note"},"Controlla anche la cartella spam. Rispondi alla mail per completare la richiesta: la prenotazione è valida solo dopo la conferma del presidente."):null,
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:cancel},"Torna alla pagina principale")));
 }
-function fallback(ta,text,subject){
-  return h("details",{class:"fb"},
-    h("summary",null,"L'app di posta non si apre?"),
-    h("div",{class:"bk"},
-      h("p",{class:"hint"},"Copia il messaggio e invialo tu stesso all'indirizzo indicato."),
-      subject?h("div",{class:"kv"},h("span",{class:"lbl"},"Oggetto"),h("code",{class:"sel"},subject)):null,
-      ta,
-      h("button",{class:"btn sm",type:"button",onClick:e=>copyText(text,e.currentTarget,ta)},"Copia il messaggio")));
-}
-
 /* ---- Accesso presidente ---- */
 function gateView(r){
   if(!authReady)return shell("Gestione",backBtn(),{body:h("p",{class:"hint",role:"status"},"Controllo l'accesso…")});
@@ -393,7 +380,7 @@ function adminView(r){
   return shell("Gestione",right,{body:[
     h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2]))),
     banners(),
-    r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r.mid):adminImpostazioni()]});
+    r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r):adminImpostazioni()]});
 }
 function banners(){
   const out=[];
@@ -501,25 +488,60 @@ function matchRow(m,past){
         h("button",{class:"btn sm",type:"button",onClick:()=>{ui.delId=null;render();}},"Annulla"))):null);
 }
 
+/* ---- Scelte per posto, scrittura mail dalla pagina ---- */
+const chSum=(map,opts)=>opts.reduce((t,n)=>t+(Number(map[n])||0),0);
+const chArray=(map,opts)=>opts.map(n=>({name:n,qty:Number(map[n])||0})).filter(c=>c.qty>0);
+const chText=ch=>(Array.isArray(ch)?ch:[]).map(c=>c.qty+" × "+c.name).join(", ");
+const chMap=ch=>{const o={};(Array.isArray(ch)?ch:[]).forEach(c=>{o[c.name]=c.qty;});return o;};
+function counters(m,map,seats,strict){
+  const sum=chSum(map,m.options),ok=sum===seats||(!strict&&sum===0);
+  return h("div",{class:"f"},
+    h("span",{class:"lbl"},"Tipo di prenotazione"+(strict?"":" (facoltativo)")),
+    m.options.map(n=>h("div",{class:"orow"},
+      h("span",null,n),
+      h("div",{class:"stepper",role:"group","aria-label":n},
+        h("button",{type:"button","aria-label":"Una in meno: "+n,onClick:()=>{map[n]=Math.max(0,(Number(map[n])||0)-1);render();}},"−"),
+        h("span",{class:"qn"},String(Number(map[n])||0)),
+        h("button",{type:"button","aria-label":"Una in più: "+n,onClick:()=>{if(chSum(map,m.options)<seats){map[n]=(Number(map[n])||0)+1;render();}}},"+")))),
+    h("p",{class:ok?"hint":"err"},"Assegnati "+chSum(map,m.options)+" su "+plural(seats)));
+}
+function composePanel(key,init,label,after){
+  const c=ui.comp[key]||(ui.comp[key]={subject:init.subject,body:init.body,err:"",busy:false});
+  return h("div",{class:"bk"},
+    h("div",{class:"kv"},h("span",{class:"lbl"},"Scrivi a"),h("code",{class:"sel"},init.to)),
+    h("div",{class:"f"},h("label",{for:"cs-"+key},"Oggetto"),h("input",{id:"cs-"+key,type:"text",value:c.subject,onInput:e=>{c.subject=e.target.value;}})),
+    h("div",{class:"f"},h("label",{for:"cb-"+key},"Messaggio"),h("textarea",{id:"cb-"+key,rows:9,value:c.body,onInput:e=>{c.body=e.target.value;}})),
+    c.err?h("p",{class:"err",role:"alert"},c.err):null,
+    h("div",{class:"acts"},
+      h("button",{class:"btn pri sm",type:"button",disabled:c.busy||ui.busy,onClick:async()=>{
+        const er=!c.subject.trim()||!c.body.trim()?"Scrivi oggetto e messaggio.":init.check?init.check(c):"";
+        if(er){c.err=er;render();return;}
+        c.busy=true;c.err="";render();
+        try{await sendMail(init.to,c.subject.trim(),c.body.trim());if(after)await after();delete ui.comp[key];}
+        catch(e){console.error(e);c.err=e&&e.code==="no-mailer"?"Il servizio di invio mail non è configurato.":"La mail non è partita. Riprova tra poco.";c.busy=false;}
+        render();
+      }},c.busy?"Invio…":label),
+      h("button",{class:"btn sm",type:"button",disabled:c.busy,onClick:()=>{delete ui.comp[key];if(init.onClose)init.onClose();render();}},"Chiudi")));
+}
+
 /* ---- Richieste da gestire ---- */
 function rejectMail(m,q){
   const subject="Richiesta di prenotazione non accettata: "+m.title+" del "+shortDate(m.date);
   const body=["Ciao "+q.nome+",","purtroppo non possiamo accettare la tua richiesta di "+plural(q.seats)+" per "+m.title+", "+longDate(m.date)+".","",
     "Motivo: ","","Se vuoi, puoi rispondere a questa mail per qualsiasi chiarimento.",S.club].join("\n");
-  return {subject:subject,body:body,href:mailto(q.email,subject,body)};
+  return {subject:subject,body:body};
 }
 function confirmMail(m,b){
   const subject="Prenotazione confermata: "+m.title+" del "+shortDate(m.date);
   const lines=["Ciao "+b.nome+",","la tua prenotazione è confermata.","","Partita: "+m.title,"Data: "+longDate(m.date)+", ore "+m.time,"Posti riservati: "+b.seats];
-  if(b.option)lines.push("Tipo di prenotazione: "+b.option);
+  if(b.choices&&b.choices.length)lines.push("Tipo di prenotazione: "+chText(b.choices));
   lines.push("","Ti aspettiamo!",S.club);
-  const body=lines.join("\n");
-  return {subject:subject,body:body,href:mailto(b.email,subject,body)};
+  return {subject:subject,body:lines.join("\n")};
 }
-async function sendConfirm(m,b){
-  const cm=confirmMail(m,b);
+async function sendConfirm(m,b,custom){
+  const cm=custom||confirmMail(m,b);
   try{await sendMail(b.email,cm.subject,cm.body);ui.notice="Prenotazione accettata. Mail di conferma inviata a "+b.email+".";}
-  catch(e){console.error(e);ui.notice="Prenotazione accettata, ma la mail di conferma a "+b.email+" non è partita. Usa il pulsante «Mail di conferma» accanto alla prenotazione.";}
+  catch(e){console.error(e);ui.notice="Prenotazione accettata, ma la mail di conferma a "+b.email+" non è partita. Usa «Mail di conferma» accanto alla prenotazione.";}
   render();
 }
 async function loadReplies(m){
@@ -532,57 +554,66 @@ async function loadReplies(m){
   }catch(e){console.error(e);ui.rep.error="Non riesco a leggere le risposte dalla casella Gmail. Riprova tra poco.";}
   ui.rep.loading=false;render();
 }
+const hasReply=q=>!!(q.replyOk||(ui.rep.map[q.id]&&ui.rep.map[q.id].text));
 function acceptReq(m,q){
-  const opt=ui.reqOpt[q.id]||"";
+  const ch=ui.choices[q.id]||(ui.choices[q.id]={});
+  const acc=ui.acc[q.id];
   if(isExpired(m)){ui.err="La richiesta è scaduta.";render();return;}
-  if(m.options.length&&!opt){ui.err="Scegli il tipo di prenotazione prima di accettare.";render();return;}
+  if(!hasReply(q)){ui.err="Si può accettare solo dopo la risposta del richiedente.";render();return;}
+  if(m.options.length&&chSum(ch,m.options)!==q.seats){ui.err="Assegna un tipo di prenotazione a tutti i "+q.seats+" posti prima di accettare.";render();return;}
   if(sumFor(m.id)+q.seats>m.limit){ui.err="I posti non bastano: restano "+plural(Math.max(0,m.limit-sumFor(m.id)))+". Alza il limite o rifiuta la richiesta.";render();return;}
   run(async()=>{
-    const docData={matchId:m.id,seats:q.seats,nome:q.nome,cognome:q.cognome,email:q.email,tel:q.tel,option:opt,createdAt:new Date().toISOString(),via:"richiesta"};
+    const docData={matchId:m.id,seats:q.seats,nome:q.nome,cognome:q.cognome,email:q.email,tel:q.tel,choices:chArray(ch,m.options),createdAt:new Date().toISOString(),via:"richiesta"};
     const next=bookings.concat([Object.assign({id:q.id},docData)]);
     const bt=writeBatch(db);
     bt.set(bref(q.id),docData);
     bt.update(mref(m.id),{taken:sumFor(m.id,next)});
     bt.delete(qref(q.id));
     await bt.commit();
-    sendConfirm(m,Object.assign({id:q.id},docData));
+    const custom=acc&&acc.edit?{subject:acc.subject,body:acc.body}:null;
+    delete ui.acc[q.id];delete ui.choices[q.id];
+    sendConfirm(m,Object.assign({id:q.id},docData),custom);
   });
 }
 function requestCard(m,q,ready){
   const free=Math.max(0,m.limit-sumFor(m.id)),notEnough=q.seats>free,expired=isExpired(m);
-  const rp=ui.rep.map[q.id];
-  const rejecting=ui.rejId===q.id;
-  const rj=rejecting?rejectMail(m,q):null;
+  const rp=ui.rep.map[q.id],replied=hasReply(q);
+  const ch=ui.choices[q.id]||(ui.choices[q.id]={});
+  const acc=ui.acc[q.id]||(ui.acc[q.id]={edit:false,subject:"",body:""});
+  const rejecting=ui.rejId===q.id,writing=ui.writeId===q.id;
   let replyBox;
   if(rp&&rp.text)replyBox=h("div",{class:"bk"},
     h("span",{class:"lbl"},"Risposta del richiedente"+(rp.date?" · "+rp.date:"")),
     h("div",{class:"reply"},rp.text),
     rp.exact===false?h("p",{class:"hint"},"Mail trovata dallo stesso indirizzo ma senza il codice della richiesta: controllala."):null);
-  else replyBox=h("p",{class:"hint"},ui.rep.loading?"Cerco la risposta nella casella Gmail…":"Nessuna risposta ricevuta finora.");
-  let optSel=null;
-  if(m.options.length){
-    optSel=h("div",{class:"f"},h("label",{for:"ro-"+q.id},"Tipo di prenotazione"),
-      (()=>{const sel=h("select",{id:"ro-"+q.id,onChange:e=>{ui.reqOpt[q.id]=e.target.value;}},
-        h("option",{value:""},"— scegli —"),m.options.map(o=>h("option",{value:o},o)));
-        sel.value=ui.reqOpt[q.id]||"";return sel;})());
-  }
-  return h("article",{class:"arow"},
+  else if(q.replyOk)replyBox=h("p",{class:"hint"},"Risposta segnata come ricevuta da te.");
+  else replyBox=h("div",{class:"bk"},
+    h("p",{class:"hint"},ui.rep.loading?"Cerco la risposta nella casella Gmail…":"In attesa della risposta del richiedente."),
+    h("button",{class:"btn sm",type:"button",disabled:ui.busy,onClick:()=>run(()=>updateDoc(qref(q.id),{replyOk:true}))},"Segna come risposta ricevuta"));
+  const b={nome:q.nome,email:q.email,seats:q.seats,choices:chArray(ch,m.options)};
+  const cm=confirmMail(m,b);
+  const accEditor=acc.edit?h("div",{class:"bk"},
+    h("div",{class:"f"},h("label",{for:"as-"+q.id},"Oggetto della conferma"),h("input",{id:"as-"+q.id,type:"text",value:acc.subject,onInput:e=>{acc.subject=e.target.value;}})),
+    h("div",{class:"f"},h("label",{for:"ab-"+q.id},"Testo della conferma"),h("textarea",{id:"ab-"+q.id,rows:9,value:acc.body,onInput:e=>{acc.body=e.target.value;}})),
+    h("div",{class:"acts"},h("button",{class:"btn sm",type:"button",onClick:()=>{acc.subject=cm.subject;acc.body=cm.body;render();}},"Ripristina il testo"))):null;
+  return h("article",{class:"arow",id:"req-"+q.id},
     h("div",{class:"ahead"},
       h("div",{class:"bk"},h("span",{class:"who"},q.nome+" "+q.cognome),h("span",{class:"sub"},q.email+" · "+q.tel)),
       h("strong",{class:"ttl"},plural(q.seats))),
     replyBox,
     expired?h("p",{class:"err"},"Richiesta scaduta: non si può più accettare."):notEnough?h("p",{class:"err",role:"alert"},"I posti non bastano: ne restano "+free+"."):null,
-    optSel,
+    m.options.length&&replied?counters(m,ch,q.seats,true):null,
     h("div",{class:"acts"},
-      h("button",{class:"btn pri sm",type:"button",disabled:ui.busy||expired||!ready,onClick:()=>acceptReq(m,q)},"Accetta"),
-      h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;render();}},rejecting?"Annulla":"Rifiuta"),
-      h("a",{class:"btn sm",href:mailto(q.email,"Re: richiesta prenotazione "+m.title,"")},"Scrivi al richiedente")),
-    rejecting?h("div",{class:"bk"},
-      h("p",{class:"note"},"Si apre la tua app di posta con la risposta pronta. Scrivi il motivo dopo \"Motivo:\" e invia. La richiesta viene tolta dall'elenco."),
-      h("div",{class:"acts"},
-        h("a",{class:"btn pri sm",href:rj.href,onClick:()=>{deleteDoc(qref(q.id)).catch(console.error);ui.rejId=null;}},"Apri l'app di posta e rifiuta"),
-        h("button",{class:"btn sm",type:"button",disabled:ui.busy,onClick:()=>run(async()=>{await deleteDoc(qref(q.id));ui.rejId=null;})},"Rifiuta senza scrivere")),
-      fallback(h("textarea",{rows:9,readonly:true,value:rj.body,"aria-label":"Testo della mail di rifiuto"}),rj.body,rj.subject)):null);
+      h("button",{class:"btn pri sm",type:"button",disabled:ui.busy||expired||!ready||!replied,onClick:()=>acceptReq(m,q)},"Accetta"),
+      h("button",{class:"btn sm",type:"button","aria-label":"Modifica la mail di conferma prima dell'invio","aria-pressed":acc.edit?"true":"false",title:"Modifica la mail di conferma",onClick:()=>{
+        acc.edit=!acc.edit;if(acc.edit){acc.subject=cm.subject;acc.body=cm.body;}render();}},"✎"),
+      h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;ui.writeId=null;delete ui.comp["rej-"+q.id];render();}},rejecting?"Annulla":"Rifiuta"),
+      h("button",{class:"btn sm",type:"button",onClick:()=>{ui.writeId=writing?null:q.id;ui.rejId=null;delete ui.comp["w-"+q.id];render();}},writing?"Chiudi":"Scrivi al richiedente")),
+    accEditor,
+    rejecting?composePanel("rej-"+q.id,Object.assign({to:q.email,
+      check:c=>/Motivo:[ \t]*(\n|$)/.test(c.body)?"Scrivi il motivo dopo \"Motivo:\" prima di rifiutare.":"",
+      onClose:()=>{ui.rejId=null;}},rejectMail(m,q)),"Rifiuta",async()=>{await deleteDoc(qref(q.id));ui.rejId=null;}):null,
+    writing?composePanel("w-"+q.id,{to:q.email,subject:"Re: richiesta prenotazione "+m.title+" del "+shortDate(m.date),body:"Ciao "+q.nome+",\n\n\n"+S.club,onClose:()=>{ui.writeId=null;}},"Invia",async()=>{ui.writeId=null;}):null);
 }
 function requestsSection(m,ready){
   const list=requests.filter(q=>q.matchId===m.id).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -604,13 +635,15 @@ function requestsSection(m,ready){
           h("button",{class:"btn sm danger",type:"button",disabled:ui.busy,onClick:()=>run(()=>deleteDoc(qref(q.id)))},"Elimina"))))):null);
 }
 
-function adminPrenotazioni(mid){
+function adminPrenotazioni(r){
+  const mid=r.mid;
   const all=matches.slice().sort(cmp);
   if(!matchesReady)return h("p",{class:"hint"},"Carico le partite…");
   if(!all.length)return h("div",{class:"empty"},h("h2",null,"Nessuna partita"),h("p",{class:"hint"},"Aggiungi prima una partita nel calendario."),h("button",{class:"btn pri",type:"button",onClick:()=>go("gestione")},"Vai alle partite"));
   const up=all.filter(m=>!isPast(m));
   const m=all.find(x=>x.id===mid)||up[0]||all[all.length-1];
-  if(ui.bkMatch!==m.id){ui.bkMatch=m.id;ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",opt:"",editId:null};ui.bkErr=[];ui.bdelId=null;ui.mailFor=null;ui.rejId=null;}
+  if(ui.bkMatch!==m.id){ui.bkMatch=m.id;ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];ui.bdelId=null;ui.mailFor=null;ui.rejId=null;ui.writeId=null;}
+  if(r.rid&&requestsReady&&ui.focusRid!==r.rid){ui.focusRid=r.rid;ui.scrollTo="req-"+r.rid;}
   if(requestsReady&&!requestsError&&CONFIG.mailerUrl&&ui.rep.key!==m.id){ui.rep.key=m.id;setTimeout(()=>loadReplies(m),0);}
   const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
   const t=bookingsReady?sumFor(m.id):m.taken,free=Math.max(0,m.limit-t),pct=m.limit>0?Math.min(100,Math.round(t/m.limit*100)):100;
@@ -628,11 +661,12 @@ function adminPrenotazioni(mid){
         if(!bk.cognome.trim())errs.push("Inserisci il cognome.");
         if(!validEmail(bk.email))errs.push("Inserisci un indirizzo email valido.");
         if(bk.tel.replace(/\D/g,"").length<6)errs.push("Inserisci un numero di telefono valido.");
+        if(m.options.length){const cs=chSum(bk.ch,m.options);if(cs!==0&&cs!==seats)errs.push("Assegna il tipo di prenotazione a tutti i posti, oppure a nessuno.");}
         if(!Number.isInteger(seats)||seats<1)errs.push("I posti devono essere almeno 1.");
         else if(t-old+seats>m.limit)errs.push("Superi il limite: restano "+plural(m.limit-(t-old))+". Alza il limite della partita per aggiungerne.");
         ui.bkErr=errs;
         if(errs.length){render();return;}
-        const data={seats:seats,nome:bk.nome.trim(),cognome:bk.cognome.trim(),email:bk.email.trim(),tel:bk.tel.trim(),option:m.options.includes(bk.opt)?bk.opt:""};
+        const data={seats:seats,nome:bk.nome.trim(),cognome:bk.cognome.trim(),email:bk.email.trim(),tel:bk.tel.trim(),choices:chArray(bk.ch,m.options)};
         const editId=bk.editId;
         run(async()=>{
           const prev=editId?bookings.find(b=>b.id===editId):null;
@@ -643,7 +677,7 @@ function adminPrenotazioni(mid){
           b.set(bref(id),docData);
           b.update(mref(m.id),{taken:sumFor(m.id,next)});
           await b.commit();
-          ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",opt:"",editId:null};
+          ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};
         });
       }},
       h("h2",null,editing?"Modifica prenotazione":"Aggiungi prenotazione manualmente"),
@@ -651,12 +685,11 @@ function adminPrenotazioni(mid){
       h("div",{class:"grid2"},bf("bk-seats","Posti","number","seats",{min:"1",step:"1",inputmode:"numeric"}),bf("bk-nome","Nome","text","nome",{autocomplete:"off"})),
       h("div",{class:"grid2"},bf("bk-cognome","Cognome","text","cognome",{autocomplete:"off"}),bf("bk-tel","Telefono","tel","tel",{inputmode:"tel",autocomplete:"off"})),
       bf("bk-email","Email","email","email",{inputmode:"email",autocomplete:"off"}),
-      m.options.length?h("div",{class:"f"},h("label",{for:"bk-opt"},"Tipo di prenotazione (facoltativo)"),
-        (()=>{const o=h("select",{id:"bk-opt",onChange:e=>{bk.opt=e.target.value;}},h("option",{value:""},"—"),m.options.map(x=>h("option",{value:x},x)));o.value=bk.opt||"";return o;})()):null,
+      m.options.length?counters(m,bk.ch,Math.max(1,Number(bk.seats)||1),false):null,
       errList(ui.bkErr),
       h("div",{class:"acts"},
         h("button",{class:"btn pri",type:"submit",disabled:ui.busy||!ready},editing?"Salva le modifiche":"Conferma e scala i posti"),
-        editing?h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",opt:"",editId:null};ui.bkErr=[];render();}},"Annulla modifica"):null));
+        editing?h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];render();}},"Annulla modifica"):null));
   return h("div",null,
     h("div",{class:"card"},
       h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
@@ -671,23 +704,15 @@ function adminPrenotazioni(mid){
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
-  let mailBox=null;
-  if(mailing){
-    const cm=confirmMail(m,b);
-    const ta=h("textarea",{rows:9,readonly:true,value:cm.body,"aria-label":"Testo della mail di conferma"});
-    mailBox=h("div",{class:"bk"},
-      h("div",{class:"kv"},h("span",{class:"lbl"},"Scrivi a"),h("code",{class:"sel"},b.email)),
-      h("div",{class:"acts"},h("a",{class:"btn pri sm",href:cm.href},"Apri l'app di posta")),
-      fallback(ta,cm.body,cm.subject));
-  }
+  const mailBox=mailing?composePanel("cf-"+b.id,Object.assign({to:b.email,onClose:()=>{ui.mailFor=null;}},confirmMail(m,b)),"Invia la conferma",async()=>{ui.mailFor=null;}):null;
   return h("article",{class:"arow"},
     h("div",{class:"ahead"},
-      h("div",{class:"bk"},h("span",{class:"who"},b.nome+" "+b.cognome),h("span",{class:"sub"},b.email+" · "+b.tel),b.option?h("span",{class:"sub"},"Tipo: "+b.option):null),
+      h("div",{class:"bk"},h("span",{class:"who"},b.nome+" "+b.cognome),h("span",{class:"sub"},b.email+" · "+b.tel),b.choices&&b.choices.length?h("span",{class:"sub"},"Tipo: "+chText(b.choices)):null),
       h("strong",{class:"ttl"},plural(Number(b.seats)||0))),
     h("div",{class:"acts"},
-      h("button",{class:"btn sm",type:"button",onClick:()=>{ui.mailFor=mailing?null:b.id;render();}},mailing?"Nascondi la mail":"Mail di conferma"),
+      h("button",{class:"btn sm",type:"button",onClick:()=>{ui.mailFor=mailing?null:b.id;delete ui.comp["cf-"+b.id];render();}},mailing?"Chiudi la mail":"Mail di conferma"),
       h("button",{class:"btn sm",type:"button",disabled:ui.busy||!ready,onClick:()=>{
-        ui.bk={seats:b.seats,nome:b.nome,cognome:b.cognome,email:b.email,tel:b.tel,opt:b.option||"",editId:b.id};ui.bkErr=[];render();
+        ui.bk={seats:b.seats,nome:b.nome,cognome:b.cognome,email:b.email,tel:b.tel,ch:chMap(b.choices),editId:b.id};ui.bkErr=[];render();
         const el=document.getElementById("bk-seats");if(el){el.scrollIntoView({block:"center"});el.focus();}}},"Modifica"),
       h("button",{class:"btn sm danger",type:"button",onClick:()=>{ui.bdelId=deleting?null:b.id;render();}},"Elimina")),
     mailBox,
@@ -785,7 +810,7 @@ function start(){
       unsubRequests=onSnapshot(collection(db,"requests"),snap=>{
         requests=snap.docs.map(d=>{
           const x=d.data(),n=Number(x.seats),ca=x.createdAt&&x.createdAt.toDate?x.createdAt.toDate().toISOString():"";
-          return {id:d.id,matchId:String(x.matchId||""),seats:Number.isFinite(n)?n:0,nome:String(x.nome||""),cognome:String(x.cognome||""),email:String(x.email||""),tel:String(x.tel||""),createdAt:ca};
+          return {id:d.id,matchId:String(x.matchId||""),seats:Number.isFinite(n)?n:0,nome:String(x.nome||""),cognome:String(x.cognome||""),email:String(x.email||""),tel:String(x.tel||""),createdAt:ca,replyOk:!!x.replyOk};
         });
         requestsReady=true;requestsError="";requestRender();
       },e=>{console.error(e);requestsError=e.code||"errore";requestsReady=true;requestRender();});

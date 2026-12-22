@@ -140,3 +140,5 @@ details.fb summary{cursor:pointer;font-size:.92rem;color:var(--muted);min-height
 details.fb summary:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 details.fb[open] summary{margin-bottom:.4rem}
 .reply{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:8px;padding:.6rem .75rem;font-size:.92rem;line-height:1.45}
+.orow{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+.orow>span{min-width:0;overflow-wrap:anywhere}
