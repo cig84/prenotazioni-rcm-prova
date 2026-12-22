@@ -1,0 +1,58 @@
+rules_version = '2';
+
+// Calendario e impostazioni: lettura pubblica, scrittura solo del presidente.
+// Prenotazioni confermate: solo il presidente (dati personali).
+// Richieste: chiunque può CREARNE una (con controlli), solo il presidente le legge e le gestisce.
+// Il servizio di invio mail può leggere una singola richiesta in attesa se conosce il suo codice.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isAdmin() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == "cigfra84@gmail.com";
+    }
+
+    match /settings/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /matches/{id} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /bookings/{id} {
+      allow read, write: if isAdmin();
+    }
+
+    match /requests/{id} {
+      function m() {
+        return get(/databases/$(database)/documents/matches/$(request.resource.data.matchId)).data;
+      }
+      allow get: if isAdmin() || resource.data.status == "pending";
+      allow list: if isAdmin();
+      allow update, delete: if isAdmin();
+      allow create: if isAdmin() || (
+        request.resource.data.keys().hasOnly(['matchId','seats','nome','cognome','email','tel','status','createdAt'])
+        && request.resource.data.keys().hasAll(['matchId','seats','nome','cognome','email','tel','status','createdAt'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.matchId is string
+        && request.resource.data.seats is int
+        && request.resource.data.seats >= 1 && request.resource.data.seats <= 10
+        && request.resource.data.nome is string && request.resource.data.nome.size() >= 1 && request.resource.data.nome.size() <= 60
+        && request.resource.data.cognome is string && request.resource.data.cognome.size() >= 1 && request.resource.data.cognome.size() <= 60
+        && request.resource.data.tel is string && request.resource.data.tel.size() >= 6 && request.resource.data.tel.size() <= 30
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && exists(/databases/$(database)/documents/matches/$(request.resource.data.matchId))
+        && m().closed == false
+        && request.resource.data.seats <= m().limit - m().taken
+        && request.time.toMillis() < m().startAt.toMillis() - 14400000
+      );
+    }
+  }
+}
