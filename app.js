@@ -281,7 +281,7 @@ function formPanel(m,cancel){
         ui.draft={mid:m.id,q:f.q,email:data.email,mailed:"sending"};ui.step="sent";
         ui.busy=false;render();
         try{await callMailer({action:"newRequest",requestId:rid},false);ui.draft.mailed="ok";}
-        catch(e){console.error(e);ui.draft.mailed="failed";}
+        catch(e){console.error(e);ui.draft.mailed="failed";ui.draft.detail=e&&e.message?String(e.message):(e&&e.code)||String(e);}
         render();
       }).catch(e=>{
         console.error(e);
@@ -323,6 +323,7 @@ function sentPanel(m,cancel){
     h("p",null,"Hai richiesto "+plural(d.q)+". Ti abbiamo scritto una mail a "+d.email+"."),
     d.mailed==="sending"?h("p",{class:"hint",role:"status"},"Invio della mail in corso…"):null,
     d.mailed==="failed"?h("p",{class:"err",role:"alert"},"La richiesta è registrata, ma non siamo riusciti a inviarti la mail. Il presidente ti contatterà."):null,
+    d.mailed==="failed"&&d.detail?h("p",{class:"hint"},"Dettaglio tecnico: "+d.detail):null,
     d.mailed==="ok"?h("p",{class:"note"},"Controlla anche la cartella spam. Rispondi alla mail per completare la richiesta: la prenotazione è valida solo dopo la conferma del presidente."):null,
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:cancel},"Torna alla pagina principale")));
 }
