@@ -1,6 +1,5 @@
 // Servizio mail del Roma Club (Google Apps Script), versione 3.
 // - Invia la risposta automatica a chi fa una richiesta (con il testo scritto dal presidente).
-// - Ogni 5 minuti controlla le risposte e invia al presidente una mail riepilogativa (funzione checkReplies).
 // - Legge dalla Gmail le risposte dei richiedenti, solo per il presidente.
 // - Invia le mail di conferma, solo per il presidente.
 
@@ -20,7 +19,7 @@ const MAX_AUTO_MAILS_PER_DAY = 60;
 // Indirizzi esenti dai limiti (per le prove), in minuscolo: ["prova@esempio.com"]
 const EXEMPT_EMAILS = [];
 
-const DEFAULT_REPLY = "Ciao {nome}, sono Francesca, la presidentessa del Club, piacere! :)\nAbbiamo ricevuto la tua richiesta di {posti} per {partita} di {data} alle {ora}.\n\nTi spiego come funziona e, se mi confermi, vi aggiungo in lista e mando tutte le info del caso.\n\nCi ritroviamo in un bar molto centrale e facile da raggiungere. La fermata della metro più vicina è Príncipe Pío (Metro linea 10 e 6, Ramal Opera-Principe Pío e Cercanias Renfe).\n\nPer domani sera ci saranno le seguenti modalità di ingresso:\n\n{opzioni}\n\nPer completare la prenotazione rispondi a questa mail confermando che parteciperai.\n\nIl presidente esaminerà la richiesta e ti scriverà il prima possibile.";
+const DEFAULT_REPLY = "Ciao {nome},\nabbiamo ricevuto la tua richiesta di {posti} per {partita}, {data} alle {ora}.\n\nPer completare la prenotazione rispondi a questa mail confermando che parteciperai.\n\n{opzioni}\n\nIl presidente esaminerà la richiesta e ti scriverà.";
 const GL = ["domenica","lunedì","martedì","mercoledì","giovedì","venerdì","sabato"];
 const ML = ["gennaio","febbraio","marzo","aprile","maggio","giugno","luglio","agosto","settembre","ottobre","novembre","dicembre"];
 const EMAIL_RE = /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/;
@@ -65,7 +64,7 @@ function sendPlain(req) {
   return {ok: true};
 }
 
-// ---- Nuova richiesta: risposta automatica al richiedente e avviso al presidente ----
+// ---- Nuova richiesta: risposta automatica al richiedente ----
 function newRequest(id) {
   if (!/^[a-z0-9]{8,32}$/.test(id)) return {ok: false, error: "richiesta non valida"};
   const lock = LockService.getScriptLock();
@@ -111,12 +110,6 @@ function newRequest(id) {
     props.setProperty(dk, String(dcnt + 1));
     cache.put(ek, String(cnt + 1), 3600);
 
-    // Ricordo la richiesta: il controllo a tempo avvisa il presidente quando arriva la risposta
-    props.setProperty("req_" + id, JSON.stringify({
-      id: id, email: email, matchId: String(rq.matchId), nome: rq.nome, cognome: rq.cognome, tel: rq.tel,
-      seats: rq.seats, title: vars.partita, data: vars.data, ora: vars.ora, club: club,
-      since: new Date().toISOString()
-    }));
     return {ok: true};
   } finally {
     lock.releaseLock();
@@ -172,52 +165,6 @@ function matchReplies(items) {
     });
   });
   return result;
-}
-
-// ---- Controllo a tempo: avvisa il presidente quando arriva una risposta ----
-function checkReplies() {
-  const lock = LockService.getScriptLock();
-  if (!lock.tryLock(10000)) return;
-  try {
-    const props = PropertiesService.getScriptProperties();
-    const all = props.getProperties();
-    const pending = [];
-    Object.keys(all).forEach(function (k) {
-      if (k.indexOf("req_") !== 0) return;
-      let r;
-      try { r = JSON.parse(all[k]); } catch (e) { props.deleteProperty(k); return; }
-      if (Date.now() - new Date(r.since).getTime() > 60 * 86400000) { props.deleteProperty(k); return; }
-      if (!r.notified) pending.push(r);
-    });
-    if (!pending.length) return;
-    const found = matchReplies(pending.slice(0, 40).map(function (r) { return {id: r.id, email: r.email, since: r.since}; }));
-    pending.forEach(function (r) {
-      const rp = found[r.id];
-      if (!rp) return;
-      MailApp.sendEmail({
-        to: ADMIN_EMAIL,
-        subject: "Risposta ricevuta: " + r.nome + " " + r.cognome + ", " + plural(Number(r.seats) || 0) + " (" + r.title + ")",
-        body: "Il richiedente ha risposto. Ora puoi accettare o rifiutare la richiesta.\n\n" +
-          "Partita: " + r.title + ", " + r.data + " alle " + r.ora + "\n" +
-          "Richiedente: " + r.nome + " " + r.cognome + "\nEmail: " + r.email + "\nTelefono: " + r.tel + "\nPosti: " + r.seats + "\n\n" +
-          "Risposta (" + rp.date + "):\n" + rp.text + "\n\n" +
-          "Gestisci la richiesta qui: " + SITE_URL + "#gestione-prenotazioni-" + r.matchId + "_" + r.id,
-        name: String(r.club || "Roma Club")
-      });
-      r.notified = true;
-      props.setProperty("req_" + r.id, JSON.stringify(r));
-    });
-  } finally {
-    lock.releaseLock();
-  }
-}
-
-// Da eseguire UNA SOLA VOLTA dall'editor: attiva il controllo ogni 5 minuti
-function attivaControlloRisposte() {
-  ScriptApp.getProjectTriggers().forEach(function (t) {
-    if (t.getHandlerFunction() === "checkReplies") ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger("checkReplies").timeBased().everyMinutes(5).create();
 }
 
 function stripQuote(text) {
