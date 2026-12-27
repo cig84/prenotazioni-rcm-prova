@@ -192,12 +192,14 @@ document.addEventListener("focusout",()=>{
 window.addEventListener("hashchange",()=>{ui.err="";render();});
 window.addEventListener("popstate",()=>render());
 
+// il nome nelle Impostazioni può già contenere la dedica: in testata va mostrata una volta sola
+const SUB_RE=/[\s\-–]*['"‘’“”«]*\s*Daniele\s+De\s+Rossi\s*['"‘’“”»]*\s*$/i;
 function shell(eyebrow,right,content){
   return h("div",null,
     h("header",{class:content.brand?"hd public":"hd"},h("div",{class:"hd-in"},
       h("div",{class:"hd-top"},h("span",{class:"eyebrow"},eyebrow),right),
       content.brand?h("div",{class:"brand"},h("img",{class:"logo",src:"logo.png",alt:"",width:"72",height:"72"}),
-        h("h1",{class:"h1"},S.club,h("span",{class:"sub-name"},"'Daniele De Rossi'"))):h("h1",{class:"sr"},S.club),
+        h("h1",{class:"h1"},S.club.replace(SUB_RE,""),h("span",{class:"sub-name"},"'Daniele De Rossi'"))):h("h1",{class:"sr"},S.club),
       content.lead?h("p",{class:"lead"},content.lead):null)),
     h("main",{class:"wrap"},content.body),
     content.brand?siteFooter():null);
