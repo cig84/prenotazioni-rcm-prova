@@ -21,7 +21,7 @@ let user=null,loadError="",bookingsError="",requestsError="",unsubBookings=null,
 let db=null,auth=null;
 
 const ui={
-  open:null,step:"form",errs:[],limitMsg:"",draft:null,scrollTo:null,
+  open:null,nmOpen:false,bkOpen:false,step:"form",errs:[],limitMsg:"",draft:null,scrollTo:null,
   form:{q:1,nome:"",cognome:"",email:"",email2:"",cc:"IT",tel:""},pick:{},
   nm:{title:"",date:"",time:"",limit:25,reply:"",opts:""},nmErr:[],
   editId:null,edit:null,editErr:[],delId:null,
@@ -200,7 +200,7 @@ function publicView(){
       h("ol",{class:"steps"},
         h("li",null,"Scegli la partita e il numero di posti"),
         h("li",null,"Compila i tuoi dati e scegli le opzioni"),
-        h("li",null,"Ricevi la risposta via email")),
+        h("li",null,"Attendi la conferma via mail")),
       list,
       h("p",{class:"foot"},S.club+" · ",h("a",{href:"#gestione",style:"color:inherit"},"Area presidente"))]});
 }
@@ -387,12 +387,13 @@ const dbReady=()=>bookingsReady&&!bookingsError;
 /* ---- Pannello di gestione ---- */
 function adminView(r){
   const np=requests.filter(q=>{const m=matches.find(x=>x.id===q.matchId);return m&&!isExpired(m);}).length;
-  const tabs=[["gestione","partite","Partite"],["gestione-prenotazioni","prenotazioni","Prenotazioni"+(np?" ("+np+" da gestire)":"")],["gestione-impostazioni","impostazioni","Impostazioni"]];
+  const tabs=[["gestione","partite","Partite"],["gestione-prenotazioni","prenotazioni","Prenotazioni"],["gestione-impostazioni","impostazioni","Impostazioni"]];
   const right=h("div",{class:"acts"},
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>go("")},"Pagina pubblica"),
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>signOut(auth)},"Esci"));
   return shell(["Gestione",h("span",{class:"who"}," · "+user.email)],right,{body:[
-    h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2]))),
+    h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2],
+      t[1]==="prenotazioni"&&np?h("span",{class:"dot",role:"img","aria-label":"richieste da gestire: "+np}):null))),
     banners(),
     r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r):adminImpostazioni()]});
 }
@@ -447,6 +448,7 @@ function adminPartite(){
   const all=matches.slice().sort(cmp);
   const up=all.filter(m=>!isPast(m)),past=all.filter(isPast).reverse();
   return h("div",null,
+    !ui.nmOpen?h("button",{class:"btn pri",type:"button",onClick:()=>{ui.nmOpen=true;render();}},"+ Nuova partita"):
     h("form",{class:"card",novalidate:true,onSubmit:e=>{
         e.preventDefault();
         const c=checkMatch(ui.nm,0);ui.nmErr=c.errs;
@@ -454,13 +456,14 @@ function adminPartite(){
         const nm=ui.nm;
         run(async()=>{
           await setDoc(mref(newId("matches")),{title:c.title,date:nm.date,time:nm.time,startAt:Timestamp.fromMillis(zonedToMs(nm.date,nm.time,TZ)),limit:c.lim,closed:false,taken:0,autoReply:c.reply,options:c.opts});
-          ui.nm={title:"",date:"",time:"",limit:S.defaultLimit,reply:"",opts:""};
+          ui.nm={title:"",date:"",time:"",limit:S.defaultLimit,reply:"",opts:""};ui.nmOpen=false;
         });
       }},
       h("h2",null,"Nuova partita"),
       matchFields(ui.nm,"nm"),
       errList(ui.nmErr),
-      h("div",{class:"acts"},h("button",{class:"btn pri",type:"submit",disabled:ui.busy},"Aggiungi al calendario"))),
+      h("div",{class:"acts"},h("button",{class:"btn pri",type:"submit",disabled:ui.busy},"Aggiungi al calendario"),
+        h("button",{class:"btn",type:"button",onClick:()=>{ui.nmOpen=false;ui.nmErr=[];render();}},"Annulla"))),
     h("h2",{class:"sec"},"In programma"),
     !matchesReady?h("p",{class:"hint"},"Carico le partite…"):up.length?up.map(m=>matchRow(m,false)):h("p",{class:"hint"},"Nessuna partita in programma."),
     past.length?[h("h2",{class:"sec"},"Già giocate"),past.map(m=>matchRow(m,true))]:null);
@@ -474,13 +477,13 @@ function matchRow(m,past){
       h("div",null,
         h("strong",null,m.title,m.closed?h("span",{class:"badge"},"Chiusa"):autoClosed(m)&&!past?h("span",{class:"badge"},"Chiusa (4 ore prima)"):null),
         h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
-      h("span",{class:"sub"},t+" confermati su "+m.limit+" · liberi "+Math.max(0,m.limit-t))),
+      h("span",{class:"sub"},t+" confermati su "+m.limit+(past?"":" · liberi "+Math.max(0,m.limit-t)))),
     h("div",{class:"acts"},
-      h("button",{class:"btn sm",type:"button",disabled:ui.busy,onClick:()=>run(()=>updateDoc(mref(m.id),{closed:!m.closed}))},m.closed?"Riapri le prenotazioni":"Chiudi le prenotazioni"),
+      past?null:[h("button",{class:"btn sm",type:"button",disabled:ui.busy,onClick:()=>run(()=>updateDoc(mref(m.id),{closed:!m.closed}))},m.closed?"Riapri le prenotazioni":"Chiudi le prenotazioni"),
       h("button",{class:"btn sm",type:"button",onClick:()=>{
         if(editing){ui.editId=null;}else{ui.editId=m.id;ui.edit={title:m.title,date:m.date,time:m.time,limit:m.limit,reply:m.autoReply,opts:m.options.join("\n")};ui.editErr=[];ui.delId=null;}
         render();}},editing?"Annulla modifica":"Modifica"),
-      h("button",{class:"btn sm",type:"button",onClick:()=>go("gestione-prenotazioni-"+m.id)},"Prenotazioni ("+nb+(nr?", "+nr+" richieste":"")+")"),
+      h("button",{class:"btn sm",type:"button",onClick:()=>go("gestione-prenotazioni-"+m.id)},"Prenotazioni ("+nb+(nr?", "+nr+" richieste":"")+")")],
       h("button",{class:"btn sm danger",type:"button",onClick:()=>{ui.delId=deleting?null:m.id;ui.editId=null;render();}},"Elimina")),
     editing?h("form",{novalidate:true,class:"bk",onSubmit:e=>{
         e.preventDefault();
@@ -597,9 +600,9 @@ function requestCard(m,q,ready){
     m.options.length?counters(m,ch,q.seats,true):null,
     h("div",{class:"acts"},
       h("button",{class:"btn pri sm",type:"button",disabled:ui.busy||expired||!ready,onClick:()=>acceptReq(m,q)},"Accetta"),
+      h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;ui.writeId=null;delete ui.comp["rej-"+q.id];render();}},rejecting?"Annulla":"Rifiuta"),
       h("button",{class:"btn sm",type:"button","aria-label":"Modifica la mail di conferma prima dell'invio","aria-pressed":acc.edit?"true":"false",title:"Modifica la mail di conferma",onClick:()=>{
         acc.edit=!acc.edit;if(acc.edit){acc.subject=cm.subject;acc.body=cm.body;}render();}},"✎"),
-      h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;ui.writeId=null;delete ui.comp["rej-"+q.id];render();}},rejecting?"Annulla":"Rifiuta"),
       h("button",{class:"btn sm",type:"button",onClick:()=>{ui.writeId=writing?null:q.id;ui.rejId=null;delete ui.comp["w-"+q.id];render();}},writing?"Chiudi":"Scrivi al richiedente")),
     accEditor,
     rejecting?composePanel("rej-"+q.id,Object.assign({to:q.email,m:m,
@@ -631,7 +634,7 @@ function adminPrenotazioni(r){
   if(!all.length)return h("div",{class:"empty"},h("h2",null,"Nessuna partita"),h("p",{class:"hint"},"Aggiungi prima una partita nel calendario."),h("button",{class:"btn pri",type:"button",onClick:()=>go("gestione")},"Vai alle partite"));
   const up=all.filter(m=>!isPast(m));
   const m=all.find(x=>x.id===mid)||up[0]||all[all.length-1];
-  if(ui.bkMatch!==m.id){ui.bkMatch=m.id;ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];ui.bdelId=null;ui.mailFor=null;ui.rejId=null;ui.writeId=null;}
+  if(ui.bkMatch!==m.id){ui.bkMatch=m.id;ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];ui.bkOpen=false;ui.bdelId=null;ui.mailFor=null;ui.rejId=null;ui.writeId=null;}
   if(r.rid&&requestsReady&&ui.focusRid!==r.rid){ui.focusRid=r.rid;ui.scrollTo="req-"+r.rid;}
   const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
   const t=bookingsReady?sumFor(m.id):m.taken,free=Math.max(0,m.limit-t),pct=m.limit>0?Math.min(100,Math.round(t/m.limit*100)):100;
@@ -645,7 +648,7 @@ function adminPrenotazioni(r){
       h("p",{class:"hint"},"I dati dei partecipanti sono stati cancellati 24 ore dopo l'inizio della partita.")));
   const bk=ui.bk,editing=!!bk.editId;
   const bf=(id,label,type,key,extra)=>h("div",{class:"f"},h("label",{for:id},label),h("input",Object.assign({id:id,type:type,value:bk[key],onInput:e=>{bk[key]=e.target.value;}},extra||{})));
-  const addForm=h("form",{class:"card",novalidate:true,onSubmit:e=>{
+  const addForm=!ui.bkOpen?h("button",{class:"btn pri",type:"button",onClick:()=>{ui.bkOpen=true;render();}},"+ Aggiungi prenotazione"):h("form",{class:"card",novalidate:true,onSubmit:e=>{
         e.preventDefault();
         const errs=[],seats=Number(bk.seats);
         const old=editing?((bookings.find(b=>b.id===bk.editId)||{}).seats||0):0;
@@ -669,7 +672,7 @@ function adminPrenotazioni(r){
           b.set(bref(id),docData);
           b.update(mref(m.id),{taken:sumFor(m.id,next)});
           await b.commit();
-          ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};
+          ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkOpen=false;
         });
       }},
       h("h2",null,editing?"Modifica prenotazione":"Aggiungi prenotazione manualmente"),
@@ -681,7 +684,7 @@ function adminPrenotazioni(r){
       errList(ui.bkErr),
       h("div",{class:"acts"},
         h("button",{class:"btn pri",type:"submit",disabled:ui.busy||!ready},editing?"Salva le modifiche":"Conferma e scala i posti"),
-        editing?h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];render();}},"Annulla modifica"):null));
+        h("button",{class:"btn",type:"button",onClick:()=>{ui.bk={seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null};ui.bkErr=[];ui.bkOpen=false;render();}},editing?"Annulla modifica":"Annulla")));
   return h("div",null,
     h("div",{class:"card"},
       h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
@@ -689,10 +692,10 @@ function adminPrenotazioni(r){
       h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
       h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
       h("p",{class:"hint"},"Il limite si cambia nella scheda Partite, con Modifica.")),
+    addForm,
     requestsSection(m,ready),
     h("h2",{class:"sec"},"Prenotazioni confermate ("+list.length+")"),
-    list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."),
-    addForm);
+    list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."));
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
@@ -704,7 +707,7 @@ function bookingRow(m,b,ready){
     h("div",{class:"acts"},
       h("button",{class:"btn sm",type:"button",onClick:()=>{ui.mailFor=mailing?null:b.id;delete ui.comp["cf-"+b.id];render();}},mailing?"Chiudi la mail":"Mail di conferma"),
       h("button",{class:"btn sm",type:"button",disabled:ui.busy||!ready,onClick:()=>{
-        ui.bk={seats:b.seats,nome:b.nome,cognome:b.cognome,email:b.email,tel:b.tel,ch:chMap(b.choices),editId:b.id};ui.bkErr=[];render();
+        ui.bk={seats:b.seats,nome:b.nome,cognome:b.cognome,email:b.email,tel:b.tel,ch:chMap(b.choices),editId:b.id};ui.bkErr=[];ui.bkOpen=true;render();
         const el=document.getElementById("bk-seats");if(el){el.scrollIntoView({block:"center"});el.focus();}}},"Modifica"),
       h("button",{class:"btn sm danger",type:"button",onClick:()=>{ui.bdelId=deleting?null:b.id;render();}},"Elimina")),
     mailBox,

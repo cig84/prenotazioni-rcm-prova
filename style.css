@@ -143,3 +143,7 @@ details.fb[open] summary{margin-bottom:.4rem}
 .reply{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-left:3px solid var(--gold);border-radius:8px;padding:.6rem .75rem;font-size:.92rem;line-height:1.45}
 .orow{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
 .orow>span{min-width:0;overflow-wrap:anywhere}
+.dot{display:inline-block;width:.6rem;height:.6rem;border-radius:50%;background:#d7261e;margin-left:.4rem;vertical-align:middle}
+@media (max-width:600px){.orow{flex-direction:column;align-items:flex-start;gap:.3rem}}
+.wrap>div>.btn.pri{margin-bottom:1rem}
+@media (max-width:420px){.tab{padding-inline:.4rem}}
