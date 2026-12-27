@@ -224,7 +224,7 @@ function publicView(){
         h("li",null,"Compila i tuoi dati e scegli le opzioni"),
         h("li",null,"Attendi la conferma via mail")),
       list,
-      h("p",{class:"foot"},S.club+" · ",h("a",{href:"#gestione",style:"color:inherit"},"Area direttivo"))]});
+      h("p",{class:"foot"},S.club+" · ",h("a",{href:"#gestione",style:"color:inherit"},"Area direttivo")," · ",h("a",{href:"privacy.html",style:"color:inherit"},"Privacy"))]});
 }
 function resetBooking(){
   ui.draft=null;ui.step="form";ui.errs=[];ui.limitMsg="";
@@ -318,9 +318,9 @@ function formPanel(m,cancel){
         h("button",{type:"button","aria-label":"Un bambino in meno",onClick:()=>bumpKids(-1)},"−"),
         kEl,
         h("button",{type:"button","aria-label":"Un bambino in più",onClick:()=>bumpKids(1)},"+")):null),
-    h("div",{class:"grid2"},fld("f-nome","Nome","text","nome","given-name"),fld("f-cognome","Cognome","text","cognome","family-name")),
-    fld("f-email","Email","email","email","email",{inputmode:"email"}),
-    fld("f-email2","Conferma email","email","email2","off",{inputmode:"email"}),
+    h("div",{class:"grid2"},fld("f-nome","Nome","text","nome","given-name",{maxlength:"60"}),fld("f-cognome","Cognome","text","cognome","family-name",{maxlength:"60"})),
+    fld("f-email","Email","email","email","email",{inputmode:"email",maxlength:"120"}),
+    fld("f-email2","Conferma email","email","email2","off",{inputmode:"email",maxlength:"120"}),
     h("div",{class:"f"},
       h("label",{for:"f-tel"},"Telefono"),
       h("div",{class:"phone"},
@@ -329,7 +329,7 @@ function formPanel(m,cancel){
             COUNTRIES.map(c=>h("option",{value:c.iso},c.name+" (+"+c.code+")")));
           sel.value=ui.form.cc;return sel;
         })(),
-        h("input",{id:"f-tel",type:"tel",inputmode:"tel",autocomplete:"tel-national",placeholder:"Numero senza prefisso",value:ui.form.tel,required:true,onInput:e=>{ui.form.tel=e.target.value;}}))),
+        h("input",{id:"f-tel",type:"tel",inputmode:"tel",autocomplete:"tel-national",maxlength:"20",placeholder:"Numero senza prefisso",value:ui.form.tel,required:true,onInput:e=>{ui.form.tel=e.target.value;}}))),
         h("p",{class:"hint"},"Prima di continuare leggi l'",h("a",{href:"privacy.html",target:"_blank",rel:"noopener",style:"color:inherit"},"informativa sulla privacy"),"."),
     errList(ui.errs),
     CONFIG.mailerUrl?h("div",{class:"acts"},
@@ -613,6 +613,11 @@ function acceptReq(m,q){
     sendConfirm(m,Object.assign({id:q.id},docData),custom);
   });
 }
+function duplicateNote(m,q){
+  const same=x=>x.matchId===m.id&&x.id!==q.id&&String(x.email).trim().toLowerCase()===q.email.trim().toLowerCase();
+  const t=bookings.some(same)?"una prenotazione confermata":requests.some(same)?"un'altra richiesta in attesa":"";
+  return t?h("p",{class:"banner dup"},"Attenzione: questa email ha già "+t+" per questa partita."):null;
+}
 function requestCard(m,q,ready){
   const free=Math.max(0,m.limit-sumFor(m.id)),notEnough=q.seats>free,expired=isExpired(m);
   const ch=ui.choices[q.id]||(ui.choices[q.id]=chMap(q.choices));
@@ -628,6 +633,7 @@ function requestCard(m,q,ready){
     h("div",{class:"ahead"},
       h("div",{class:"bk"},h("span",{class:"who"},q.nome+" "+q.cognome),h("span",{class:"sub"},q.email+" · "+q.tel)),
       h("div",{class:"tot"},h("strong",{class:"ttl"},plural(q.seats)),q.kids>0?h("span",{class:"sub"},kidsText(q.kids)):null)),
+    duplicateNote(m,q),
     expired?h("p",{class:"err"},"Richiesta scaduta: non si può più accettare."):notEnough?h("p",{class:"err",role:"alert"},"I posti non bastano: ne restano "+free+"."):null,
     m.options.length?counters(m,ch,adults(q.seats,q.kids),true):null,
     h("div",{class:"acts"},
@@ -727,12 +733,26 @@ function adminPrenotazioni(r){
       h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
       h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
       h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
+      optionTotals(list),
       h("p",{class:"hint"},"Il limite si cambia nella scheda Partite, con Modifica.")),
     addForm,
     ui.notice?h("div",{class:"banner",id:"notice"},h("span",{"data-live":true},ui.notice),h("button",{class:"btn sm",type:"button",onClick:()=>{ui.notice="";render();}},"Chiudi")):null,
     requestsSection(m,ready),
     h("h2",{class:"sec"},"Prenotazioni confermate ("+list.length+")"),
     list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."));
+}
+function optionTotals(list){
+  if(!list.length)return null;
+  const tot=new Map();let kids=0,none=0;
+  list.forEach(b=>{
+    const k=Number(b.kids)||0;let chosen=0;kids+=k;
+    (Array.isArray(b.choices)?b.choices:[]).forEach(c=>{tot.set(c.name,(tot.get(c.name)||0)+c.qty);chosen+=c.qty;});
+    none+=Math.max(0,adults(b.seats,k)-chosen);
+  });
+  const rows=Array.from(tot);
+  if(kids)rows.push(["Bambini sotto i 12 anni",kids]);
+  if(none)rows.push(["Senza opzione",none]);
+  return h("ul",{class:"opts sub","aria-label":"Totali delle prenotazioni confermate"},rows.map(r=>h("li",null,r[0]+": "+r[1])));
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;

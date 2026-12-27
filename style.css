@@ -149,3 +149,4 @@ details.fb[open] summary{margin-bottom:.4rem}
 .opts{margin:0;padding-left:1.4rem}
 [tabindex="-1"]:focus{outline:none}
 .stepper button:focus-visible{outline-offset:-3px}
+.banner.dup{margin:0}
