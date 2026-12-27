@@ -147,4 +147,8 @@ details.fb[open] summary{margin-bottom:.4rem}
 @media (max-width:420px){.tab{padding-inline:.4rem}}
 .linkbtn{background:none;border:0;padding:0;min-height:44px;justify-self:start;color:inherit;text-decoration:underline;font-weight:600;font-size:.92rem;cursor:pointer}
 .linkbtn:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
-input.kids{max-width:8rem}
+.linkbtn+.stepper{justify-self:start}
+.msg:empty{display:none}
+.tot{display:flex;align-items:baseline;gap:.5rem;flex-wrap:wrap}
+#notice{margin-top:.75rem}
+.opts{margin:0;padding-left:1.4rem}
