@@ -8,7 +8,7 @@ export const CONFIG = {
 
   // Indirizzo del servizio che invia le mail di conferma (Google Apps Script, vedi la guida).
   // Lascia vuoto per inviare le conferme a mano dall'app di posta.
-  mailerUrl: "https://script.google.com/macros/s/AKfycbxuu7R_eFymhNSz9Ck3pAOgyuXcCsjB_qpwrqqYwMPbrLljxZnKYvc58JDBftF5lFHo/exec",
+  mailerUrl: "https://script.google.com/macros/s/AKfycbytIg1-7c5PdS_nDHaOuBgUEKK0NTAc_OvZygAIjRyad8wZDrziDqbZ3BWGqSAMuOdbDg/exec",
 
   // Dati dell'app web di Firebase (Impostazioni progetto > Le tue app > Configurazione SDK).
   firebase: {
