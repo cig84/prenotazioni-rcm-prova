@@ -296,7 +296,8 @@ function formPanel(m,cancel){
           sel.value=ui.form.cc;return sel;
         })(),
         h("input",{id:"f-tel",type:"tel",inputmode:"tel",autocomplete:"tel-national",placeholder:"Numero senza prefisso",value:ui.form.tel,required:true,onInput:e=>{ui.form.tel=e.target.value;}}))),
-        errList(ui.errs),
+        h("p",{class:"hint"},"Prima di continuare leggi l'",h("a",{href:"privacy.html",target:"_blank",rel:"noopener",style:"color:inherit"},"informativa sulla privacy"),"."),
+    errList(ui.errs),
     CONFIG.mailerUrl?h("div",{class:"acts"},
       h("button",{class:"btn pri",type:"submit"},"Continua"),
       h("button",{class:"btn",type:"button",onClick:cancel},"Annulla")):
