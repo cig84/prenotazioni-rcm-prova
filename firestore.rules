@@ -36,11 +36,14 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow update, delete: if isAdmin();
       allow create: if isAdmin() || (
-        request.resource.data.keys().hasOnly(['matchId','seats','nome','cognome','email','tel','status','createdAt','choices'])
+        request.resource.data.keys().hasOnly(['matchId','seats','nome','cognome','email','tel','status','createdAt','choices','kids'])
         && request.resource.data.keys().hasAll(['matchId','seats','nome','cognome','email','tel','status','createdAt'])
         && request.resource.data.status == 'pending'
         && (!('choices' in request.resource.data)
           || (request.resource.data.choices is list && request.resource.data.choices.size() <= 10))
+        && (!('kids' in request.resource.data)
+          || (request.resource.data.kids is int && request.resource.data.kids >= 0
+            && request.resource.data.kids <= request.resource.data.seats))
         && request.resource.data.createdAt == request.time
         && request.resource.data.matchId is string
         && request.resource.data.seats is int
