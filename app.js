@@ -14,7 +14,7 @@ const GS=["dom","lun","mar","mer","gio","ven","sab"];
 
 /* ---- Stato ---- */
 const DEFAULT_REPLY="Ciao {nome},\nper completare la richiesta per {partita}, {data} alle {ora}, distribuisci i tuoi posti tra le opzioni qui sotto e premi \"Invia richiesta\".\n\nRiceverai la nostra risposta via email.";
-const S={club:"Roma Club",email:"",defaultLimit:25,defaultReply:DEFAULT_REPLY};
+const S={club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY};
 let matches=[],bookings=[],requests=[];
 let matchesReady=false,bookingsReady=false,requestsReady=false,authReady=false,slow=false;
 let user=null,loadError="",bookingsError="",requestsError="",unsubBookings=null,unsubRequests=null;
@@ -26,7 +26,7 @@ const ui={
   nm:{title:"",date:"",time:"",limit:25,reply:"",opts:""},nmErr:[],
   editId:null,edit:null,editErr:[],delId:null,
   bkMatch:null,bk:{seats:1,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null},bkErr:[],bdelId:null,mailFor:null,
-  set:{club:"Roma Club",email:"",defaultLimit:25,defaultReply:DEFAULT_REPLY,applyAll:false},setErr:[],setLoaded:false,
+  set:{club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY,applyAll:false},setErr:[],setLoaded:false,
   choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",sendErr:"",
   busy:false,err:"",loginErr:""
 };
@@ -101,7 +101,7 @@ async function callMailer(payload,withAdmin){
   if(!j.ok)throw {code:"mailer",message:j.error};
   return j;
 }
-const sendMail=(to,subject,body)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club,replyTo:S.email},true);
+const sendMail=(to,subject,body)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club},true);
 function parseOpts(t){
   return String(t||"").split("\n").map(x=>x.trim()).filter(Boolean).slice(0,10).map(x=>x.slice(0,60));
 }
@@ -716,20 +716,19 @@ function bookingRow(m,b,ready){
 }
 
 function adminImpostazioni(){
-  if(!ui.setLoaded){ui.set={club:S.club,email:S.email,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,applyAll:false};ui.setLoaded=true;}
+  if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,applyAll:false};ui.setLoaded=true;}
   const st=ui.set;
   return h("form",{class:"card",novalidate:true,onSubmit:e=>{
       e.preventDefault();
       const errs=[],lim=Number(st.defaultLimit);
       if(!st.club.trim())errs.push("Scrivi il nome del club.");
-      if(st.email.trim()&&!validEmail(st.email))errs.push("L'indirizzo email non è valido.");
       if(String(st.defaultLimit).trim()===""||!Number.isInteger(lim)||lim<0)errs.push("Il limite predefinito deve essere un numero intero, zero o più.");
       ui.setErr=errs;
       if(errs.length){render();return;}
-      const apply=st.applyAll,club=st.club.trim(),email=st.email.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
+      const apply=st.applyAll,club=st.club.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
       run(async()=>{
         const b=writeBatch(db);
-        b.set(doc(db,"settings","main"),{club:club,email:email,defaultLimit:lim,defaultReply:reply});
+        b.set(doc(db,"settings","main"),{club:club,defaultLimit:lim,defaultReply:reply});
         if(apply)matches.forEach(m=>{if(m.date>=todayStr())b.update(mref(m.id),{limit:Math.max(lim,bookingsReady?sumFor(m.id):m.taken)});});
         await b.commit();
         ui.nm.limit=lim;st.applyAll=false;
@@ -737,10 +736,6 @@ function adminImpostazioni(){
     }},
     h("h2",null,"Impostazioni"),
     fld("st-club","Nome del club","text",st,"club",{autocomplete:"off"}),
-    h("div",{class:"f"},
-      h("label",{for:"st-email"},"Email per le comunicazioni ai tifosi (risposte alle conferme)"),
-      h("input",{id:"st-email",type:"email",inputmode:"email",autocomplete:"off",value:st.email,onInput:e=>{st.email=e.target.value;}}),
-      h("p",{class:"hint"},"Al momento non viene usata: le risposte alle mail arrivano all'indirizzo del presidente.")),
     fld("st-lim","Limite predefinito per le nuove partite","number",st,"defaultLimit",{min:"0",step:"1",inputmode:"numeric"}),
     h("label",{class:"checkrow"},
       h("input",{type:"checkbox",checked:st.applyAll,onChange:e=>{st.applyAll=e.target.checked;}}),
@@ -762,7 +757,7 @@ function start(){
 
   onSnapshot(doc(db,"settings","main"),snap=>{
     const d=snap.exists()?snap.data():{};
-    S.club=d.club||"Roma Club";S.email=d.email||"";S.defaultReply=String(d.defaultReply||"").trim()||DEFAULT_REPLY;
+    S.club=d.club||"Roma Club";S.defaultReply=String(d.defaultReply||"").trim()||DEFAULT_REPLY;
     const lim=Number(d.defaultLimit);S.defaultLimit=Number.isInteger(lim)&&lim>=0?lim:25;
     if(!ui.nm.title&&!ui.nm.date)ui.nm.limit=S.defaultLimit;
     document.title="Prenotazioni "+S.club;
