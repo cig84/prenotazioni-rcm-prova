@@ -6,3 +6,4 @@
 - Prima volta: esegui `provaAvviso`, concedi i permessi, poi Distribuisci > Nuova distribuzione > App web ("Esegui come: me", "Chi ha accesso: chiunque") e copia l'URL in config.js (`mailerUrl`).
 - Modifiche successive: Distribuisci > Gestisci distribuzioni > matita > Nuova versione.
 - Pulizia automatica: incolla `appsscript.json` come manifest; l'account dello script deve avere nel progetto i ruoli "Cloud Datastore User" e "Service Usage Consumer". Prova con `anteprima`, poi esegui `attivaPulizia`.
+- `PuliziaPresidente.gs` va in un progetto separato nell'account del presidente: esegui `anteprima`, poi `attivaPulizia`.
