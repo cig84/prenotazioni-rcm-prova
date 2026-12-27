@@ -62,7 +62,7 @@ const autoClosed=m=>Date.now()>=startMs(m)-CLOSE_MS;
 const isExpired=m=>Date.now()>=startMs(m)-EXPIRE_MS;
 const canBook=m=>!m.closed&&rem(m)>0&&!autoClosed(m);
 const validEmail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s).trim());
-const isAdmin=()=>!!(user&&user.email&&CONFIG.adminEmail&&user.email.toLowerCase()===String(CONFIG.adminEmail).toLowerCase());
+const isAdmin=()=>!!(user&&user.email&&(CONFIG.adminEmails||[]).some(a=>String(a).toLowerCase()===user.email.toLowerCase()));
 function sumFor(id,list){let t=0;(list||bookings).forEach(b=>{if(b.matchId===id)t+=Number(b.seats)||0;});return t;}
 
 /* ---- Limite per richiesta e prefissi telefonici ---- */
