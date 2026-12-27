@@ -1,15 +1,21 @@
-// Servizio mail del Roma Club (Google Apps Script), versione 5.
+// Servizio mail del Roma Club (Google Apps Script), versione 6.
 // Si pubblica dall'account che spedisce le mail (romaclubmadrid.prenotazioni).
 // - Nuova richiesta: avvisa il presidente.
 // - Accetta / Rifiuta: invia la mail al richiedente (solo il presidente).
+// - Ogni ora: cancella i dati delle partite iniziate da oltre 24 ore e le mail più vecchie di 60 giorni.
+// Usare solo in un account dedicato: la pulizia sposta nel Cestino TUTTA la posta vecchia.
 
 // 1) Presidente: riceve gli avvisi e le risposte, ed è l'unico che può inviare mail dalla pagina
 const ADMIN_EMAIL = "romaclubmadrid@gmail.com";
+// Stessa casella, con etichetta nell'indirizzo: serve a riconoscere avvisi e risposte
+const CLUB_MAIL = ADMIN_EMAIL.replace("@", "+prenotazioni@");
 
 // 2) Chiave API riservata allo script (NON scriverla nel repo: incollala solo su script.google.com)
 const FIREBASE_API_KEY = "API_KEY";
 
 const PROJECT_ID = "prenotazioni-roma-club-madrid";
+const DATA_HOURS = 24;   // dopo l'inizio della partita
+const MAIL_DAYS = 60;
 
 // Limiti contro gli abusi
 const MAX_PER_EMAIL_PER_HOUR = 3;
@@ -50,7 +56,7 @@ function sendPlain(req) {
   const body = String(req.body || "").slice(0, 5000);
   if (!EMAIL_RE.test(to)) return {ok: false, error: "destinatario non valido"};
   if (!subject || !body) return {ok: false, error: "messaggio vuoto"};
-  MailApp.sendEmail({to: to, subject: subject, body: body, replyTo: ADMIN_EMAIL,
+  MailApp.sendEmail({to: to, subject: subject, body: body, replyTo: CLUB_MAIL,
     name: String(req.name || "Roma Club").slice(0, 80)});
   return {ok: true};
 }
@@ -92,7 +98,7 @@ function newRequest(id) {
 
 function notify(match, nome, cognome) {
   MailApp.sendEmail({
-    to: ADMIN_EMAIL,
+    to: CLUB_MAIL,
     subject: "Nuova prenotazione: " + match,
     body: "Hai ricevuto una richiesta di prenotazione per " + match + " da " + nome + " " + cognome + ".",
     name: "Prenotazioni Roma Club"
@@ -103,6 +109,78 @@ function notify(match, nome, cognome) {
 function provaAvviso() {
   UrlFetchApp.fetch("https://www.googleapis.com", {muteHttpExceptions: true});
   notify("Partita di prova", "Mario", "Rossi");
+}
+
+// ---- Pulizia automatica ----
+// Da eseguire una volta dall'editor: programma la pulizia ogni ora
+function attivaPulizia() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "pulizia") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("pulizia").timeBased().everyHours(1).create();
+}
+
+// Mostra cosa verrebbe cancellato, senza cancellare
+function anteprima() { pulisciDati(false); }
+
+function pulizia() {
+  pulisciDati(true);
+  pulisciMail();
+}
+
+function pulisciDati(cancella) {
+  const limit = Date.now() - DATA_HOURS * 3600000;
+  const old = {};
+  fsList("matches").forEach(function (d) {
+    const t = d.fields && d.fields.startAt && d.fields.startAt.timestampValue;
+    if (t && Date.parse(t) < limit) old[d.name.split("/").pop()] = d;
+  });
+  const done = {};
+  ["bookings", "requests"].forEach(function (col) {
+    let n = 0;
+    fsList(col).forEach(function (d) {
+      const mid = d.fields && d.fields.matchId && d.fields.matchId.stringValue;
+      if (!old[mid]) return;
+      n++;
+      done[mid] = true;
+      if (cancella) fsAuth("delete", d.name);
+    });
+    console.log(col + (cancella ? " cancellate: " : " da cancellare: ") + n);
+  });
+  // Segna la partita, così la gestione mostra il totale salvato e non "0 confermati"
+  if (cancella) Object.keys(done).forEach(function (mid) {
+    fsAuth("patch", old[mid].name + "?updateMask.fieldPaths=cleaned&currentDocument.exists=true",
+      {fields: {cleaned: {booleanValue: true}}});
+  });
+}
+
+function pulisciMail() {
+  for (let i = 0; i < 5; i++) {
+    const threads = GmailApp.search("older_than:" + MAIL_DAYS + "d", 0, 100);
+    if (!threads.length) return;
+    GmailApp.moveThreadsToTrash(threads);
+  }
+}
+
+// Chiamate a Firestore con l'identità dell'account dello script (serve il ruolo nel progetto)
+function fsAuth(method, name, body) {
+  const opt = {method: method, muteHttpExceptions: true,
+    headers: {Authorization: "Bearer " + ScriptApp.getOAuthToken(), "x-goog-user-project": PROJECT_ID}};
+  if (body) { opt.contentType = "application/json"; opt.payload = JSON.stringify(body); }
+  const r = UrlFetchApp.fetch("https://firestore.googleapis.com/v1/" + name, opt);
+  if (r.getResponseCode() !== 200) throw new Error("Firestore " + r.getResponseCode() + ": " + r.getContentText().slice(0, 300));
+  return JSON.parse(r.getContentText() || "{}");
+}
+
+function fsList(col) {
+  const base = "projects/" + PROJECT_ID + "/databases/(default)/documents/" + col + "?pageSize=300";
+  let docs = [], token = "";
+  do {
+    const j = fsAuth("get", base + (token ? "&pageToken=" + encodeURIComponent(token) : ""));
+    docs = docs.concat(j.documents || []);
+    token = j.nextPageToken || "";
+  } while (token);
+  return docs;
 }
 
 // Lettura di un documento Firestore via REST (valori semplici)
