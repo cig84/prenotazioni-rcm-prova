@@ -27,7 +27,7 @@ const ui={
   editId:null,edit:null,editErr:[],delId:null,
   bkMatch:null,bk:{seats:1,kids:0,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null},bkErr:[],bdelId:null,mailFor:null,
   set:{club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY},setErr:[],setLoaded:false,
-  choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",sendErr:"",
+  choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",
   busy:false,err:"",loginErr:"",focusTo:null
 };
 let dirty=false;
@@ -130,12 +130,6 @@ function h(tag,props){
   return el;
 }
 function errList(errs){return errs&&errs.length?h("div",{class:"err",role:"alert"},errs.map(e=>h("p",null,e))):null;}
-async function copyText(text,btn,ta){
-  const old=btn.textContent;
-  try{await navigator.clipboard.writeText(text);btn.textContent="Copiato";}
-  catch(e){if(ta){ta.focus();ta.select();}btn.textContent="Seleziona e copia";}
-  setTimeout(()=>{btn.textContent=old;},2200);
-}
 
 /* ---- Navigazione e disegno ---- */
 function route(){
@@ -526,7 +520,7 @@ function matchRow(m,past){
         const c=checkMatch(ui.edit,t);ui.editErr=c.errs;
         if(c.errs.length){render();return;}
         const ed=ui.edit;
-        run(async()=>{await updateDoc(mref(m.id),{title:c.title,date:ed.date,time:ed.time,startAt:Timestamp.fromMillis(zonedToMs(ed.date,ed.time,TZ)),limit:c.lim,autoReply:"",options:c.opts});ui.editId=null;});
+        run(async()=>{await updateDoc(mref(m.id),{title:c.title,date:ed.date,time:ed.time,startAt:Timestamp.fromMillis(zonedToMs(ed.date,ed.time,TZ)),limit:c.lim,options:c.opts});ui.editId=null;});
       }},
       matchFields(ui.edit,"ed"),errList(ui.editErr),
       h("div",{class:"acts"},h("button",{class:"btn pri sm",type:"submit",disabled:ui.busy},"Salva le modifiche"))):null,
@@ -545,7 +539,6 @@ function matchRow(m,past){
 /* ---- Scelte per posto, scrittura mail dalla pagina ---- */
 const chSum=(map,opts)=>opts.reduce((t,n)=>t+(Number(map[n])||0),0);
 const chArray=(map,opts)=>opts.map(n=>({name:n,qty:Number(map[n])||0})).filter(c=>c.qty>0);
-const chText=ch=>(Array.isArray(ch)?ch:[]).map(c=>c.qty+" × "+c.name).join(", ");
 const chMap=ch=>{const o={};(Array.isArray(ch)?ch:[]).forEach(c=>{o[c.name]=c.qty;});return o;};
 function counters(m,map,seats,strict,pub){
   const sum=chSum(map,m.options),ok=sum===seats||(!strict&&sum===0);
@@ -829,7 +822,7 @@ function start(){
     if(unsubBookings){unsubBookings();unsubBookings=null;}
     if(unsubRequests){unsubRequests();unsubRequests=null;}
     bookings=[];bookingsReady=false;bookingsError="";
-    requests=[];requestsReady=false;requestsError="";ui.rep={loading:false,error:"",map:{},key:""};
+    requests=[];requestsReady=false;requestsError="";
     if(isAdmin()){
       unsubBookings=onSnapshot(collection(db,"bookings"),snap=>{
         bookings=snap.docs.map(d=>Object.assign({id:d.id},d.data()));

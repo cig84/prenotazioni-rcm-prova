@@ -71,14 +71,10 @@ button,input,select,textarea{font:inherit}
 .when{font-size:.92rem;color:var(--muted);font-variant-numeric:tabular-nums}
 .meter{height:8px;border-radius:99px;background:var(--surface-2);overflow:hidden}
 .meter>i{display:block;height:100%;background:var(--meter);border-radius:99px}
-.low .meter>i{background:var(--warn)}
 .full .meter>i{background:var(--bad)}
 .seats{font-size:.92rem;font-weight:600;font-variant-numeric:tabular-nums}
-.low .seats{color:var(--warn)}
 .full .seats,.closed .seats{color:var(--muted)}
 .tact{display:flex;gap:.5rem;flex-wrap:wrap;margin-top:.15rem}
-.panel{grid-column:1/-1;border-top:1px solid var(--line);padding:1rem;display:grid;gap:.9rem;background:var(--surface)}
-.panel h3{font:700 1.3rem/1.1 var(--font-display);letter-spacing:.02em;text-transform:uppercase}
 
 .f{display:grid;gap:.25rem;min-width:0}
 .f label,.lbl{font-size:.85rem;font-weight:600}
@@ -102,7 +98,6 @@ textarea{resize:vertical;line-height:1.45}
 .btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.stepper button:focus-visible,.tab:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .hd .btn:focus-visible{outline-color:var(--gold)}
 
-.draft{display:grid;gap:.8rem}
 .kv{display:grid;gap:.15rem}
 code.sel{display:block;padding:.55rem .75rem;border-radius:8px;background:var(--bg);border:1px solid var(--line);font:500 .95rem/1.4 ui-monospace,Menlo,Consolas,monospace;user-select:all;-webkit-user-select:all;overflow-wrap:anywhere}
 .acts{display:flex;gap:.5rem;flex-wrap:wrap}
