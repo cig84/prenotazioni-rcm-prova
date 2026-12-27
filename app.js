@@ -101,7 +101,7 @@ async function callMailer(payload,withAdmin){
   if(!j.ok)throw {code:"mailer",message:j.error};
   return j;
 }
-const sendMail=(to,subject,body)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club},true);
+const sendMail=(to,subject,body,m)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club,matchDate:m.date,matchTime:m.time},true);
 function parseOpts(t){
   return String(t||"").split("\n").map(x=>x.trim()).filter(Boolean).slice(0,10).map(x=>x.slice(0,60));
 }
@@ -532,7 +532,7 @@ function composePanel(key,init,label,after){
         const er=!c.subject.trim()||!c.body.trim()?"Scrivi oggetto e messaggio.":init.check?init.check(c):"";
         if(er){c.err=er;render();return;}
         c.busy=true;c.err="";render();
-        try{await sendMail(init.to,c.subject.trim(),c.body.trim());if(after)await after();delete ui.comp[key];}
+        try{await sendMail(init.to,c.subject.trim(),c.body.trim(),init.m);if(after)await after();delete ui.comp[key];}
         catch(e){console.error(e);c.err=e&&e.code==="no-mailer"?"Il servizio di invio mail non è configurato.":"La mail non è partita. Riprova tra poco.";c.busy=false;}
         render();
       }},c.busy?"Invio…":label),
@@ -555,7 +555,7 @@ function confirmMail(m,b){
 }
 async function sendConfirm(m,b,custom){
   const cm=custom||confirmMail(m,b);
-  try{await sendMail(b.email,cm.subject,cm.body);ui.notice="Prenotazione accettata. Mail di conferma inviata a "+b.email+".";}
+  try{await sendMail(b.email,cm.subject,cm.body,m);ui.notice="Prenotazione accettata. Mail di conferma inviata a "+b.email+".";}
   catch(e){console.error(e);ui.notice="Prenotazione accettata, ma la mail di conferma a "+b.email+" non è partita. Usa «Mail di conferma» accanto alla prenotazione.";}
   render();
 }
@@ -602,10 +602,10 @@ function requestCard(m,q,ready){
       h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;ui.writeId=null;delete ui.comp["rej-"+q.id];render();}},rejecting?"Annulla":"Rifiuta"),
       h("button",{class:"btn sm",type:"button",onClick:()=>{ui.writeId=writing?null:q.id;ui.rejId=null;delete ui.comp["w-"+q.id];render();}},writing?"Chiudi":"Scrivi al richiedente")),
     accEditor,
-    rejecting?composePanel("rej-"+q.id,Object.assign({to:q.email,
+    rejecting?composePanel("rej-"+q.id,Object.assign({to:q.email,m:m,
       check:c=>/Motivo:[ \t]*(\n|$)/.test(c.body)?"Scrivi il motivo dopo \"Motivo:\" prima di rifiutare.":"",
       onClose:()=>{ui.rejId=null;}},rejectMail(m,q)),"Rifiuta",async()=>{await deleteDoc(qref(q.id));ui.rejId=null;}):null,
-    writing?composePanel("w-"+q.id,{to:q.email,subject:"Re: richiesta prenotazione "+m.title+" del "+shortDate(m.date),body:"Ciao "+q.nome+",\n\n\n"+S.club,onClose:()=>{ui.writeId=null;}},"Invia",async()=>{ui.writeId=null;}):null);
+    writing?composePanel("w-"+q.id,{to:q.email,m:m,subject:"Re: richiesta prenotazione "+m.title+" del "+shortDate(m.date),body:"Ciao "+q.nome+",\n\n\n"+S.club,onClose:()=>{ui.writeId=null;}},"Invia",async()=>{ui.writeId=null;}):null);
 }
 function requestsSection(m,ready){
   const list=requests.filter(q=>q.matchId===m.id).sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt)));
@@ -696,7 +696,7 @@ function adminPrenotazioni(r){
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
-  const mailBox=mailing?composePanel("cf-"+b.id,Object.assign({to:b.email,onClose:()=>{ui.mailFor=null;}},confirmMail(m,b)),"Invia la conferma",async()=>{ui.mailFor=null;}):null;
+  const mailBox=mailing?composePanel("cf-"+b.id,Object.assign({to:b.email,m:m,onClose:()=>{ui.mailFor=null;}},confirmMail(m,b)),"Invia la conferma",async()=>{ui.mailFor=null;}):null;
   return h("article",{class:"arow"},
     h("div",{class:"ahead"},
       h("div",{class:"bk"},h("span",{class:"who"},b.nome+" "+b.cognome),h("span",{class:"sub"},b.email+" · "+b.tel),b.choices&&b.choices.length?h("span",{class:"sub"},"Tipo: "+chText(b.choices)):null),

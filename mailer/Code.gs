@@ -1,8 +1,8 @@
-// Servizio mail del Roma Club (Google Apps Script), versione 6.
+// Servizio mail del Roma Club (Google Apps Script), versione 7.
 // Si pubblica dall'account che spedisce le mail (romaclubmadrid.prenotazioni).
 // - Nuova richiesta: avvisa il presidente.
 // - Accetta / Rifiuta: invia la mail al richiedente (solo il presidente).
-// - Ogni ora: cancella i dati delle partite iniziate da oltre 24 ore e le mail più vecchie di 60 giorni.
+// - Ogni ora: cancella dati e mail delle partite iniziate da oltre 24 ore.
 // Usare solo in un account dedicato: la pulizia sposta nel Cestino TUTTA la posta vecchia.
 
 // 1) Presidente: riceve gli avvisi e le risposte, ed è l'unico che può inviare mail dalla pagina
@@ -56,7 +56,7 @@ function sendPlain(req) {
   const body = String(req.body || "").slice(0, 5000);
   if (!EMAIL_RE.test(to)) return {ok: false, error: "destinatario non valido"};
   if (!subject || !body) return {ok: false, error: "messaggio vuoto"};
-  MailApp.sendEmail({to: to, subject: subject, body: body, replyTo: CLUB_MAIL,
+  MailApp.sendEmail({to: to, subject: subject, body: body, replyTo: clubMail(req.matchDate, req.matchTime),
     name: String(req.name || "Roma Club").slice(0, 80)});
   return {ok: true};
 }
@@ -86,7 +86,7 @@ function newRequest(id) {
     const m = fsGet("matches/" + rq.matchId);
     if (!m) return {ok: false, error: "partita non trovata"};
 
-    notify(String(m.title || ""), String(rq.nome || ""), String(rq.cognome || ""));
+    notify(String(m.title || ""), String(rq.nome || ""), String(rq.cognome || ""), clubMail(m.date, m.time));
     props.setProperty("sent_" + id, "1");
     props.setProperty(dk, String(dcnt + 1));
     cache.put(ek, String(cnt + 1), 3600);
@@ -96,9 +96,9 @@ function newRequest(id) {
   }
 }
 
-function notify(match, nome, cognome) {
+function notify(match, nome, cognome, to) {
   MailApp.sendEmail({
-    to: CLUB_MAIL,
+    to: to || CLUB_MAIL,
     subject: "Nuova prenotazione: " + match,
     body: "Hai ricevuto una richiesta di prenotazione per " + match + " da " + nome + " " + cognome + ".",
     name: "Prenotazioni Roma Club"
@@ -121,11 +121,14 @@ function attivaPulizia() {
 }
 
 // Mostra cosa verrebbe cancellato, senza cancellare
-function anteprima() { pulisciDati(false); }
+function anteprima() {
+  pulisciDati(false);
+  pulisciMail(false);
+}
 
 function pulizia() {
   pulisciDati(true);
-  pulisciMail();
+  pulisciMail(true);
 }
 
 function pulisciDati(cancella) {
@@ -154,12 +157,44 @@ function pulisciDati(cancella) {
   });
 }
 
-function pulisciMail() {
-  for (let i = 0; i < 5; i++) {
-    const threads = GmailApp.search("older_than:" + MAIL_DAYS + "d", 0, 100);
-    if (!threads.length) return;
-    GmailApp.moveThreadsToTrash(threads);
-  }
+// Account dedicato: esamina tutta la posta
+function pulisciMail(cancella) {
+  let n = 0;
+  const threads = [];
+  let page;
+  do {
+    page = GmailApp.search("in:anywhere -in:trash", threads.length, 100);
+    Array.prototype.push.apply(threads, page);
+  } while (page.length === 100 && threads.length < 1000);
+  threads.forEach(function (t) {
+    const msgs = t.getMessages();
+    const last = msgs.map(tag).sort().pop();
+    msgs.forEach(function (m) {
+      if (m.isInTrash()) return;
+      const k = tag(m) || last;
+      // Mail senza data (es. errori di consegna): dopo MAIL_DAYS
+      const old = k ? scaduta(k) : m.getDate().getTime() < Date.now() - MAIL_DAYS * 86400000;
+      if (!old) return;
+      n++;
+      if (cancella) m.moveToTrash();
+    });
+  });
+  console.log("mail" + (cancella ? " cestinate: " : " da cestinare: ") + n);
+}
+
+// Data e ora della partita scritte nell'indirizzo (...+pAAAAMMGGHHMM@...)
+function tag(m) {
+  const x = /\+p(\d{12})@/.exec(m.getTo() + " " + m.getReplyTo() + " " + m.getCc());
+  return x ? x[1] : "";
+}
+
+function scaduta(k) {
+  return Utilities.parseDate(k, "Europe/Madrid", "yyyyMMddHHmm").getTime() < Date.now() - DATA_HOURS * 3600000;
+}
+
+function clubMail(date, time) {
+  const k = (String(date || "") + String(time || "")).replace(/[-:]/g, "");
+  return /^\d{12}$/.test(k) ? ADMIN_EMAIL.replace("@", "+p" + k + "@") : CLUB_MAIL;
 }
 
 // Chiamate a Firestore con l'identità dell'account dello script (serve il ruolo nel progetto)

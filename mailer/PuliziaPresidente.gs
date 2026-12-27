@@ -1,50 +1,57 @@
 // Pulizia delle mail di prenotazione nella casella del presidente (Google Apps Script).
-// Sposta nel Cestino le conversazioni di prenotazione ferme da più di 60 giorni.
+// Sposta nel Cestino le mail delle partite iniziate da oltre 24 ore.
 // Da usare nell'account del presidente. Non va pubblicato come app web.
 // Prima volta: esegui "anteprima" (non cancella), poi "attivaPulizia".
+// Le mail di prenotazione si riconoscono da data e ora nell'indirizzo (...+pAAAAMMGGHHMM@...)
+// e ricevono l'etichetta qui sotto: il resto della posta non viene toccato.
 
-const CLUB_MAIL = "romaclubmadrid+prenotazioni@gmail.com";
-const SENDER = "romaclubmadrid.prenotazioni@gmail.com";
-const MAIL_DAYS = 60;
+const LABEL = "Prenotazioni RCM";
+const HOURS = 24;
 
 function attivaPulizia() {
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === "pulizia") ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger("pulizia").timeBased().everyDays(1).atHour(4).create();
+  ScriptApp.newTrigger("pulizia").timeBased().everyHours(1).create();
 }
 
-// Elenca le conversazioni riconosciute, senza cancellare
-function anteprima() {
-  const list = conversazioni();
-  console.log("Conversazioni di prenotazione: " + list.length);
-  list.forEach(function (t) {
-    console.log((vecchia(t) ? "[da cancellare] " : "[resta] ") + t.getFirstMessageSubject());
+function anteprima() { esegui(false); }
+function pulizia() { esegui(true); }
+
+function esegui(cancella) {
+  const label = GmailApp.getUserLabelByName(LABEL) || GmailApp.createLabel(LABEL);
+  cerca("newer_than:7d").forEach(function (t) {
+    if (t.getMessages().some(tag)) t.addLabel(label);
   });
+  let n = 0;
+  const threads = cerca('label:"' + LABEL + '"');
+  threads.forEach(function (t) {
+    const msgs = t.getMessages();
+    const last = msgs.map(tag).sort().pop();
+    msgs.forEach(function (m) {
+      const k = tag(m) || last;
+      if (m.isInTrash() || !k || !scaduta(k)) return;
+      n++;
+      if (cancella) m.moveToTrash();
+    });
+  });
+  console.log("Conversazioni di prenotazione: " + threads.length + ", mail" + (cancella ? " cestinate: " : " da cestinare: ") + n);
 }
 
-function pulizia() {
-  const old = conversazioni().filter(vecchia);
-  for (let i = 0; i < old.length; i += 100) GmailApp.moveThreadsToTrash(old.slice(i, i + 100));
-  console.log("Conversazioni spostate nel Cestino: " + old.length);
-}
-
-// Conta l'ultimo messaggio: una conversazione ancora attiva non viene toccata
-function vecchia(t) {
-  return t.getLastMessageDate().getTime() < Date.now() - MAIL_DAYS * 86400000;
-}
-
-// La ricerca di Gmail viene ricontrollata messaggio per messaggio
-function conversazioni() {
-  const query = "{to:" + CLUB_MAIL + " from:" + SENDER + "}";
+function cerca(query) {
   let all = [], page;
   do {
     page = GmailApp.search(query, all.length, 100);
     all = all.concat(page);
   } while (page.length === 100 && all.length < 1000);
-  return all.filter(function (t) {
-    return t.getMessages().some(function (m) {
-      return m.getTo().toLowerCase().indexOf(CLUB_MAIL) !== -1 || m.getFrom().toLowerCase().indexOf(SENDER) !== -1;
-    });
-  });
+  return all;
+}
+
+function tag(m) {
+  const x = /\+p(\d{12})@/.exec(m.getTo() + " " + m.getReplyTo() + " " + m.getCc());
+  return x ? x[1] : "";
+}
+
+function scaduta(k) {
+  return Utilities.parseDate(k, "Europe/Madrid", "yyyyMMddHHmm").getTime() < Date.now() - HOURS * 3600000;
 }
