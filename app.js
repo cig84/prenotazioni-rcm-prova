@@ -377,8 +377,7 @@ function adminView(r){
   const right=h("div",{class:"acts"},
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>go("")},"Pagina pubblica"),
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>signOut(auth)},"Esci"));
-  return shell("Gestione",right,{body:[
-    h("p",{class:"hint"},"Accesso effettuato come "+user.email),
+  return shell(["Gestione",h("span",{class:"who"}," · "+user.email)],right,{body:[
     h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2]))),
     banners(),
     r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r):adminImpostazioni()]});

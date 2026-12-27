@@ -49,6 +49,7 @@ button,input,select,textarea{font:inherit}
   padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .hd-top{display:flex;align-items:center;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.4rem}
 .eyebrow{font:600 .85rem/1.2 var(--font-display);letter-spacing:.16em;text-transform:uppercase;color:var(--gold)}
+.who{text-transform:none;letter-spacing:normal;font-weight:400;overflow-wrap:anywhere}
 .h1{font:700 clamp(2.4rem,9vw,3.4rem)/.95 var(--font-display);text-transform:uppercase;letter-spacing:.01em;text-wrap:balance;overflow-wrap:anywhere}
 .lead{margin-top:.7rem;max-width:34rem;color:#f6dfe0;font-size:1rem}
 .wrap{padding-block:1.25rem 2.5rem}
