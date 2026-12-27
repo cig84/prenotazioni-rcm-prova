@@ -465,7 +465,7 @@ function adminPartite(){
     past.length?[h("h2",{class:"sec"},"Già giocate"),past.map(m=>matchRow(m,true))]:null);
 }
 function matchRow(m,past){
-  const t=bookingsReady?sumFor(m.id):m.taken;
+  const t=bookingsReady&&!m.cleaned?sumFor(m.id):m.taken;
   const nb=bookings.filter(b=>b.matchId===m.id).length,nr=requests.filter(q=>q.matchId===m.id).length;
   const editing=ui.editId===m.id,deleting=ui.delId===m.id;
   return h("article",{class:"arow"+(past?" past":"")},
@@ -638,6 +638,10 @@ function adminPrenotazioni(r){
   const sel=h("select",{id:"bk-match","aria-label":"Partita",onChange:e=>go("gestione-prenotazioni-"+e.target.value)},
     all.map(x=>h("option",{value:x.id},shortDate(x.date)+" · "+x.title)));
   sel.value=m.id;
+  if(m.cleaned)return h("div",null,
+    h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
+    h("div",{class:"card"},h("h2",null,"Posti occupati: "+m.taken+" su "+m.limit),
+      h("p",{class:"hint"},"I dati dei partecipanti sono stati cancellati 24 ore dopo l'inizio della partita.")));
   const bk=ui.bk,editing=!!bk.editId;
   const bf=(id,label,type,key,extra)=>h("div",{class:"f"},h("label",{for:id},label),h("input",Object.assign({id:id,type:type,value:bk[key],onInput:e=>{bk[key]=e.target.value;}},extra||{})));
   const addForm=h("form",{class:"card",novalidate:true,onSubmit:e=>{
@@ -771,7 +775,7 @@ function start(){
       return {id:d.id,title:String(x.title||""),date:String(x.date||""),time:String(x.time||""),
         limit:Number.isFinite(lim)?lim:0,taken:Number.isFinite(tk)?tk:0,closed:!!x.closed,
         startMs:x.startAt&&x.startAt.toMillis?x.startAt.toMillis():0,
-        autoReply:String(x.autoReply||""),options:Array.isArray(x.options)?x.options.map(String):[]};
+        cleaned:!!x.cleaned,autoReply:String(x.autoReply||""),options:Array.isArray(x.options)?x.options.map(String):[]};
     });
     matchesReady=true;loadError="";clearTimeout(timer);slow=false;
     requestRender();
