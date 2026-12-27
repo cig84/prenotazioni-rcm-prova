@@ -105,7 +105,10 @@ code.sel{display:block;padding:.55rem .75rem;border-radius:8px;background:var(--
 
 .empty{background:var(--surface);border:1px dashed var(--line);border-radius:10px;padding:1.5rem 1rem;text-align:center;display:grid;gap:.75rem;justify-items:center}
 .empty h2{font:700 1.5rem/1.1 var(--font-display);text-transform:uppercase}
-.foot{margin-top:2rem;font-size:.85rem;color:var(--muted);text-align:center}
+.adminlink{margin-top:2rem;font-size:.85rem;text-align:center}
+.adminlink a,.foot a{color:inherit;display:inline-block;padding:.35rem 0}
+.foot{max-width:46rem;margin-inline:auto;padding:1rem 16px calc(env(safe-area-inset-bottom,0px) + 1.5rem);border-top:1px solid var(--line);font-size:.85rem;color:var(--muted);text-align:center}
+.adminlink{color:var(--muted)}
 
 .tabs{display:flex;gap:.25rem;overflow-x:auto;margin-bottom:1rem;border-bottom:1px solid var(--line)}
 .tab{border:0;background:transparent;color:var(--muted);font:600 1rem var(--font-body);padding:.7rem .9rem;min-height:44px;cursor:pointer;border-bottom:3px solid transparent;white-space:nowrap}
@@ -150,3 +153,22 @@ details.fb[open] summary{margin-bottom:.4rem}
 [tabindex="-1"]:focus{outline:none}
 .stepper button:focus-visible{outline-offset:-3px}
 .banner.dup{margin:0}
+.brand{display:flex;align-items:center;gap:.8rem}
+.brand>.logo{flex:none;width:4.5rem;height:4.5rem}
+.brand>.h1{min-width:0}
+.sub-name{display:block;font-size:.65em;line-height:1.1;margin-top:.15em}
+@media (max-width:600px){
+  .hd.public{text-align:center}
+  .hd.public .hd-top{justify-content:center}
+  .hd.public .brand{justify-content:center}
+  .brand>.logo{width:10rem;height:10rem}
+  .brand>.h1{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .hd.public .lead{margin-inline:auto}
+}
+.hd.public+.wrap{padding-bottom:1rem}
+.claim{font-size:1.1rem;font-weight:600;margin-bottom:1rem;text-wrap:balance}
+@media (max-width:600px){.claim{text-align:center}}
+@media (min-width:601px){
+  .sub-name{text-align:center}
+  .brand>.logo{width:6rem;height:6rem}
+}

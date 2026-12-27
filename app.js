@@ -194,11 +194,18 @@ window.addEventListener("popstate",()=>render());
 
 function shell(eyebrow,right,content){
   return h("div",null,
-    h("header",{class:"hd"},h("div",{class:"hd-in"},
+    h("header",{class:content.brand?"hd public":"hd"},h("div",{class:"hd-in"},
       h("div",{class:"hd-top"},h("span",{class:"eyebrow"},eyebrow),right),
-      h("h1",{class:"h1"},S.club),
+      content.brand?h("div",{class:"brand"},h("img",{class:"logo",src:"logo.png",alt:"",width:"72",height:"72"}),
+        h("h1",{class:"h1"},S.club,h("span",{class:"sub-name"},"'Daniele De Rossi'"))):h("h1",{class:"sr"},S.club),
       content.lead?h("p",{class:"lead"},content.lead):null)),
-    h("main",{class:"wrap"},content.body));
+    h("main",{class:"wrap"},content.body),
+    content.brand?siteFooter():null);
+}
+function siteFooter(){
+  return h("footer",{class:"foot"},
+    h("p",null,"© 2017 - "+new Date().getFullYear()+" Roma Club Madrid. Tutti i diritti riservati"),
+    h("p",null,h("a",{href:"privacy.html",target:"_blank",rel:"noopener"},"Informativa sulla privacy")));
 }
 
 /* ---- Configurazione mancante ---- */
@@ -217,14 +224,15 @@ function publicView(){
   else if(!upcoming.length)list=h("div",{class:"empty"},h("h2",null,"Nessuna partita in calendario"),h("p",{class:"hint"},"Il calendario verrà pubblicato a breve. Ripassa presto."));
   else list=h("section",{class:"list","aria-label":"Partite in programma"},upcoming.map(matchCard));
   return shell("Prenotazioni partite",null,{
-    lead:"Vuoi vedere la Roma insieme a noi?",
+    brand:true,
     body:[
+      h("p",{class:"claim"},"Vuoi vedere le partite della AS Roma insieme a noi?"),
       h("ol",{class:"steps"},
         h("li",null,"Scegli la partita e il numero di posti"),
         h("li",null,"Compila i tuoi dati e scegli le opzioni"),
         h("li",null,"Attendi la conferma via mail")),
       list,
-      h("p",{class:"foot"},S.club+" · ",h("a",{href:"#gestione",style:"color:inherit"},"Area direttivo")," · ",h("a",{href:"privacy.html",style:"color:inherit"},"Privacy"))]});
+      h("p",{class:"adminlink"},h("a",{href:"#gestione"},"Area admin"))]});
 }
 function resetBooking(){
   ui.draft=null;ui.step="form";ui.errs=[];ui.limitMsg="";
@@ -264,7 +272,7 @@ function bookView(mid){
   else body=[
     h("div",{class:"card"},h("h2",null,m.title),h("p",{class:"when"},longDate(m.date)+" · ore "+m.time)),
     sent?sentPanel(m,cancel):ui.step==="options"?optionsPanel(m):formPanel(m,cancel)];
-  return shell("Prenotazione",null,{body:body});
+  return shell("Prenotazione",null,{brand:true,body:body});
 }
 function formPanel(m,cancel){
   const r=rem(m),maxQ=Math.min(MAX_PER,r);
@@ -377,7 +385,7 @@ function sentPanel(m,cancel){
 function gateView(r){
   if(!authReady)return shell("Gestione",backBtn(),{body:h("p",{class:"hint",role:"status"},"Controllo l'accesso…")});
   if(!user)return shell("Gestione",backBtn(),{body:h("div",{class:"card"},
-    h("h2",null,"Area direttivo"),
+    h("h2",null,"Area admin"),
     h("p",null,"Accedi con l'account Google del Club per gestire calendario e prenotazioni."),
     ui.loginErr?h("p",{class:"err",role:"alert"},ui.loginErr):null,
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:login},"Accedi con Google")))});
