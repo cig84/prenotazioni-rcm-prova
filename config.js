@@ -4,7 +4,7 @@
 export const CONFIG = {
   // Account Google che possono gestire la pagina. Devono coincidere con quelli in firestore.rules.
   // Il secondo è temporaneo: va tolto alla fine del passaggio al nuovo account.
-  adminEmails: ["romaclubmadrid@gmail.com", "presidente-precedente@example.com"],
+  adminEmails: ["romaclubmadrid@gmail.com"],
 
   // Indirizzo del servizio che invia le mail di conferma (Google Apps Script, vedi la guida).
   // Lascia vuoto per inviare le conferme a mano dall'app di posta.

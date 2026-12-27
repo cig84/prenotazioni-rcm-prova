@@ -11,7 +11,7 @@ service cloud.firestore {
     function isAdmin() {
       return request.auth != null
         && request.auth.token.email_verified == true
-        && request.auth.token.email in ["romaclubmadrid@gmail.com", "presidente-precedente@example.com"];
+        && request.auth.token.email in ["romaclubmadrid@gmail.com"];
     }
 
     match /settings/{id} {
