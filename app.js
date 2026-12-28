@@ -276,13 +276,24 @@ function bookView(mid){
     sent?sentPanel(m,cancel):ui.step==="options"?optionsPanel(m):formPanel(m,cancel)];
   return shell("Prenotazione",null,{brand:true,body:body});
 }
+let kidsTimer=0;
 function formPanel(m,cancel){
   const r=rem(m),maxQ=Math.min(MAX_PER,r);
   ui.form.q=Math.min(Math.max(1,ui.form.q),Math.max(maxQ,1));
   const qEl=h("span",{class:"qn","data-live":ui.form.q+(ui.form.q===1?" persona":" persone")},String(ui.form.q));
   const msg=h("p",{class:"msg","data-live":true},ui.limitMsg);
   const kEl=h("span",{class:"qn","data-live":ui.form.kidsOpen?ui.form.kids+(ui.form.kids===1?" bambino":" bambini"):null},String(ui.form.kids));
-  const bumpKids=delta=>{ui.form.kids=Math.min(ui.form.q-1,Math.max(1,ui.form.kids+delta));render();};
+  const bumpKids=delta=>{
+    clearTimeout(kidsTimer);
+    ui.form.kids=Math.min(ui.form.q-1,Math.max(0,ui.form.kids+delta));render();
+    // a 0 il selettore si chiude dopo 1 secondo, salvo che nel frattempo si prema di nuovo un tasto
+    if(ui.form.kids===0)kidsTimer=setTimeout(()=>{
+      if(!ui.form.kidsOpen||ui.form.kids!==0)return;
+      ui.form.kidsOpen=false;
+      if(document.activeElement&&document.activeElement.closest(".kids"))ui.focusTo=".linkbtn";
+      render();
+    },1000);
+  };
   const bump=delta=>{
     let q=ui.form.q+delta;ui.limitMsg="";
     if(q>maxQ){q=maxQ;ui.limitMsg=r<MAX_PER?"Hai raggiunto il numero massimo di posti prenotabili.":"Puoi richiedere al massimo "+MAX_PER+" posti per prenotazione.";}
@@ -323,8 +334,8 @@ function formPanel(m,cancel){
         h("button",{type:"button","aria-label":"Un posto in più",onClick:()=>bump(1)},"+")),
       h("p",{class:"hint"},"Seleziona max. "+MAX_PER+" posti"),
       msg,
-      ui.form.q<2?null:h("button",{class:"linkbtn",type:"button","aria-expanded":ui.form.kidsOpen?"true":"false",onClick:()=>{ui.form.kidsOpen=!ui.form.kidsOpen;ui.form.kids=ui.form.kidsOpen?1:0;render();}},"Bambini sotto i 12 anni?"),
-      ui.form.kidsOpen?h("div",{class:"stepper",role:"group","aria-label":"Numero di bambini sotto i 12 anni"},
+      ui.form.q<2?null:h("button",{class:"linkbtn",type:"button","aria-expanded":ui.form.kidsOpen?"true":"false",onClick:()=>{clearTimeout(kidsTimer);ui.form.kidsOpen=!ui.form.kidsOpen;ui.form.kids=ui.form.kidsOpen?1:0;render();}},"Bambini sotto i 12 anni?"),
+      ui.form.kidsOpen?h("div",{class:"stepper kids",role:"group","aria-label":"Numero di bambini sotto i 12 anni"},
         h("button",{type:"button","aria-label":"Un bambino in meno",onClick:()=>bumpKids(-1)},"−"),
         kEl,
         h("button",{type:"button","aria-label":"Un bambino in più",onClick:()=>bumpKids(1)},"+")):null),
