@@ -480,7 +480,7 @@ function matchFields(obj,p){
       fld(p+"-o","Ora","time",obj,"time"),
       fld(p+"-l","Limite posti","number",obj,"limit",{min:"0",step:"1",inputmode:"numeric"})),
     h("div",{class:"f"},h("label",{for:p+"-op"},"Opzioni di prenotazione (una per riga, almeno una)"),
-      h("textarea",{id:p+"-op",rows:3,placeholder:"Solo entrata -> 5€\nEntrata + portachiavi -> 8€\n.....",value:obj.opts,onInput:e=>{obj.opts=e.target.value;}}),
+      h("textarea",{id:p+"-op",rows:3,placeholder:"Solo consumazione -> 5€\nConsumazione + portachiavi -> 8€\n.....",value:obj.opts,onInput:e=>{obj.opts=e.target.value;}}),
       h("p",{class:"hint"},"Massimo 10 opzioni")));
 }
 function checkMatch(o,minLimit){
