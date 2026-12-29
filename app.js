@@ -396,13 +396,13 @@ function sentPanel(m,cancel){
 }
 /* ---- Accesso presidente ---- */
 function gateView(r){
-  if(!authReady)return shell("Gestione",backBtn(),{body:h("p",{class:"hint",role:"status"},"Controllo l'accesso…")});
-  if(!user)return shell("Gestione",backBtn(),{body:h("div",{class:"card"},
+  if(!authReady)return shell("Area admin",backBtn(),{body:h("p",{class:"hint",role:"status"},"Controllo l'accesso…")});
+  if(!user)return shell("Area admin",backBtn(),{body:h("div",{class:"card"},
     h("h2",null,"Area admin"),
     h("p",null,"Accedi con l'account Google del Club per gestire calendario e prenotazioni."),
     ui.loginErr?h("p",{class:"err",role:"alert"},ui.loginErr):null,
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:login},"Accedi con Google")))});
-  if(!isAdmin())return shell("Gestione",backBtn(),{body:h("div",{class:"card"},
+  if(!isAdmin())return shell("Area admin",backBtn(),{body:h("div",{class:"card"},
     h("h2",null,"Account non autorizzato"),
     h("p",null,"Hai effettuato l'accesso come "+user.email+", ma questo account non può gestire la pagina."),
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"button",onClick:()=>signOut(auth)},"Esci e cambia account")))});
@@ -447,7 +447,7 @@ function adminView(r){
   const right=h("div",{class:"acts"},
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>go("")},"Pagina pubblica"),
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>signOut(auth)},"Esci"));
-  return shell(["Gestione",h("span",{class:"who"}," · "+user.email)],right,{body:[
+  return shell("Area admin",right,{body:[
     h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2],
       t[1]==="prenotazioni"&&np?h("span",{class:"dot",role:"img","aria-label":"richieste da gestire: "+np}):null))),
     banners(),
