@@ -28,7 +28,7 @@ const ui={
   bkMatch:null,bk:{seats:1,kids:0,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null},bkErr:[],bdelId:null,mailFor:null,
   set:{club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY},setErr:[],setLoaded:false,
   choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",
-  busy:false,err:"",loginErr:"",focusTo:null
+  busy:false,err:"",loginErr:"",focusTo:null,attOpen:{}
 };
 let dirty=false;
 
@@ -800,11 +800,21 @@ function adminPresenze(r){
     h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
     h("p",{class:"seats","data-live":true},"Arrivati: "+here+" di "+total),
     list.length?h("ul",{class:"presenze"},list.map(b=>{
-      const att=attOf(b),kids=Number(b.kids)||0;
+      const att=attOf(b),kids=Number(b.kids)||0,subs=b.choices&&b.choices.length?b.choices:null;
+      const name=b.nome+" "+b.cognome,done=full(b),open=!done||!!ui.attOpen[b.id];
+      // quando la prenotazione diventa completa le opzioni si richiudono
+      const save=next=>{delete ui.attOpen[b.id];setAtt(b,next);};
       return h("li",{class:"arow"},
-        checkRow("att-"+b.id,b.nome+" "+b.cognome+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",full(b),att.length>0&&!full(b),on=>setAtt(b,on?attKeys(b):[])),
-        b.choices&&b.choices.length?h("ul",null,b.choices.map((c,i)=>h("li",null,
-          checkRow("att-"+b.id+"-"+i,c.qty+" × "+c.name,att.includes(c.name),false,on=>setAtt(b,on?attOf(b).concat(c.name):attOf(b).filter(k=>k!==c.name)))))):null);
+        h("div",{class:"chk-head"},
+          checkRow("att-"+b.id,name+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",done,att.length>0&&!done,on=>save(on?attKeys(b):[])),
+          subs&&done?h("button",{class:"btn sm tog",id:"att-tog-"+b.id,type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Nascondi":"Mostra")+" le opzioni di "+name,onClick:()=>{ui.attOpen[b.id]=!open;render();}},open?"−":"+"):null),
+        subs&&open?h("ul",null,subs.map((c,i)=>h("li",null,
+          checkRow("att-"+b.id+"-"+i,c.qty+" × "+c.name,att.includes(c.name),false,on=>{
+            const next=on?att.concat(c.name):att.filter(k=>k!==c.name);
+            // l'ultima spunta nasconde la casella: il focus passa al tasto +
+            if(next.length===subs.length)ui.focusTo="#att-tog-"+b.id;
+            save(next);
+          })))):null);
     })):h("p",{class:"hint"},"Nessuna prenotazione confermata per questa partita."));
 }
 function optionTotals(list){
