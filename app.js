@@ -136,6 +136,7 @@ function route(){
   const hh=location.hash.replace(/^#/,"");
     if(hh.indexOf("prenota-")===0)return {view:"book",mid:hh.slice("prenota-".length)};
   if(hh.indexOf("gestione")!==0)return {view:"public"};
+  if(hh.indexOf("gestione-presenze-")===0)return {view:"admin",tab:"presenze",mid:hh.slice("gestione-presenze-".length)};
   if(hh==="gestione-impostazioni")return {view:"admin",tab:"impostazioni"};
   if(hh.indexOf("gestione-prenotazioni")===0){const t=hh.slice("gestione-prenotazioni-".length).split("_");return {view:"admin",tab:"prenotazioni",mid:t[0],rid:t[1]||""};}
   return {view:"admin",tab:"partite"};
@@ -183,7 +184,7 @@ function render(){
   if(location.hash!==lastHash){lastHash=location.hash;if(!ui.scrollTo)window.scrollTo(0,0);}
   if(ui.scrollTo){const el=document.getElementById(ui.scrollTo);ui.scrollTo=null;if(el)el.scrollIntoView({block:"start"});}
 }
-function focusInApp(){const a=document.activeElement;return !!(a&&$app.contains(a)&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
+function focusInApp(){const a=document.activeElement;return !!(a&&$app.contains(a)&&a.type!=="checkbox"&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));}
 function requestRender(){if(focusInApp()){dirty=true;return;}render();}
 document.addEventListener("focusout",()=>{
   if(!dirty)return;
@@ -448,10 +449,10 @@ function adminView(r){
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>go("")},"Pagina pubblica"),
     h("button",{class:"btn ghost sm",type:"button",onClick:()=>signOut(auth)},"Esci"));
   return shell("Area admin",right,{body:[
-    h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":r.tab===t[1]?"page":null,onClick:()=>go(t[0])},t[2],
+    h("nav",{class:"tabs","aria-label":"Sezioni"},tabs.map(t=>h("button",{class:"tab",type:"button","aria-current":(r.tab==="presenze"?"partite":r.tab)===t[1]?"page":null,onClick:()=>go(t[0])},t[2],
       t[1]==="prenotazioni"&&np?h("span",{class:"dot",role:"img","aria-label":"richieste da gestire: "+np}):null))),
     banners(),
-    r.tab==="partite"?adminPartite():r.tab==="prenotazioni"?adminPrenotazioni(r):adminImpostazioni()]});
+    r.tab==="partite"?adminPartite():r.tab==="presenze"?adminPresenze(r):r.tab==="prenotazioni"?adminPrenotazioni(r):adminImpostazioni()]});
 }
 function banners(){
   const out=[];
@@ -534,7 +535,8 @@ function matchRow(m,past){
       h("button",{class:"btn sm",type:"button",onClick:()=>{
         if(editing){ui.editId=null;}else{ui.editId=m.id;ui.edit={title:m.title,date:m.date,time:m.time,limit:m.limit,opts:m.options.join("\n")};ui.editErr=[];ui.delId=null;}
         render();}},editing?"Annulla modifica":"Modifica"),
-      h("button",{class:"btn sm",type:"button",onClick:()=>go("gestione-prenotazioni-"+m.id)},"Prenotazioni ("+nb+(nr?", "+nr+" in attesa":"")+")")],
+      h("button",{class:"btn sm",type:"button",onClick:()=>go("gestione-prenotazioni-"+m.id)},"Prenotazioni ("+nb+(nr?", "+nr+" in attesa":"")+")"),
+      (m.closed||autoClosed(m))&&!m.cleaned?h("button",{class:"btn sm pri",type:"button",onClick:()=>{ui.focusTo="main h2";go("gestione-presenze-"+m.id);}},"Lista presenze"):null],
       h("button",{class:"btn sm danger",type:"button",onClick:()=>{ui.delId=deleting?null:m.id;ui.editId=null;render();}},"Elimina")),
     editing?h("form",{novalidate:true,class:"bk",onSubmit:e=>{
         e.preventDefault();
@@ -729,6 +731,8 @@ function adminPrenotazioni(r){
           const prev=editId?bookings.find(b=>b.id===editId):null;
           const id=editId||newId("bookings");
           const docData=Object.assign({matchId:m.id,createdAt:prev&&prev.createdAt?prev.createdAt:new Date().toISOString()},data);
+          const att=keptAtt(prev,docData);
+          if(att.length)docData.att=att;
           const next=bookings.filter(b=>b.id!==id).concat([Object.assign({id:id},docData)]);
           const b=writeBatch(db);
           b.set(bref(id),docData);
@@ -761,6 +765,47 @@ function adminPrenotazioni(r){
     requestsSection(m,ready),
     h("h2",{class:"sec"},"Prenotazioni confermate ("+list.length+")"),
     list.length?list.map(b=>bookingRow(m,b,ready)):h("p",{class:"hint"},ready?"Nessuna prenotazione confermata per questa partita.":"In attesa delle prenotazioni."));
+}
+/* ---- Lista presenze ---- */
+// att = voci spuntate: i nomi delle opzioni consegnate, oppure "*" se la prenotazione non ha opzioni
+const attKeys=b=>b.choices&&b.choices.length?b.choices.map(c=>c.name):["*"];
+const attOf=b=>{const a=Array.isArray(b.att)?b.att:[];return attKeys(b).filter(k=>a.includes(k));};
+function keptAtt(prev,next){
+  if(!prev)return [];
+  const qty=(b,k)=>k==="*"?Number(b.seats):((b.choices||[]).find(c=>c.name===k)||{}).qty;
+  const before=attOf(prev);
+  return attKeys(next).filter(k=>before.includes(k)&&qty(prev,k)===qty(next,k));
+}
+function setAtt(b,att){
+  ui.err="";
+  updateDoc(bref(b.id),{att:att}).catch(e=>{console.error(e);ui.err="Non riesco a salvare la spunta. Controlla la connessione.";render();});
+}
+function checkRow(id,label,checked,partial,onChange){
+  const box=h("input",{type:"checkbox",id:id,onChange:e=>onChange(e.target.checked)});
+  box.checked=checked;box.indeterminate=partial;
+  return h("label",{class:"chk",for:id},box,h("span",null,label));
+}
+function adminPresenze(r){
+  const m=matches.find(x=>x.id===r.mid);
+  const back=h("button",{class:"btn sm",type:"button",onClick:()=>go("gestione")},"Torna alle partite");
+  if(!matchesReady||!dbReady())return h("div",null,back,h("p",{class:"hint",role:"status"},"Carico la lista…"));
+  if(!m||m.cleaned)return h("div",null,back,h("p",{class:"hint"},"La lista di questa partita non è disponibile."));
+  const by=(a,b)=>String(a).localeCompare(String(b),"it",{sensitivity:"base"});
+  const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>by(a.nome,b.nome)||by(a.cognome,b.cognome));
+  const full=b=>attOf(b).length===attKeys(b).length;
+  const total=sumFor(m.id),here=sumFor(m.id,list.filter(full));
+  return h("div",null,back,
+    h("h2",{class:"sec"},"Lista presenze"),
+    h("p",{class:"ttl"},m.title),
+    h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
+    h("p",{class:"seats","data-live":true},"Arrivati: "+here+" di "+total),
+    list.length?h("ul",{class:"presenze"},list.map(b=>{
+      const att=attOf(b),kids=Number(b.kids)||0;
+      return h("li",{class:"arow"},
+        checkRow("att-"+b.id,b.nome+" "+b.cognome+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",full(b),att.length>0&&!full(b),on=>setAtt(b,on?attKeys(b):[])),
+        b.choices&&b.choices.length?h("ul",null,b.choices.map((c,i)=>h("li",null,
+          checkRow("att-"+b.id+"-"+i,c.qty+" × "+c.name,att.includes(c.name),false,on=>setAtt(b,on?attOf(b).concat(c.name):attOf(b).filter(k=>k!==c.name)))))):null);
+    })):h("p",{class:"hint"},"Nessuna prenotazione confermata per questa partita."));
 }
 function optionTotals(list){
   if(!list.length)return null;

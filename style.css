@@ -172,3 +172,9 @@ details.fb[open] summary{margin-bottom:.4rem}
   .sub-name{text-align:center}
   .brand>.logo{width:6rem;height:6rem}
 }
+
+.presenze,.presenze ul{list-style:none;margin:0;padding:0}
+.presenze ul{padding-left:2.25rem}
+.chk{display:flex;align-items:center;gap:.75rem;min-height:44px;cursor:pointer;overflow-wrap:anywhere}
+.chk input{width:1.5rem;height:1.5rem;flex:none;accent-color:#8e1821}
+.presenze>li>.chk{font-weight:600}
