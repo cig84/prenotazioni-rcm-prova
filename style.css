@@ -192,3 +192,6 @@ details.fb[open] summary{margin-bottom:.4rem}
 .sect-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
 .sect-head h3{margin:0}
 .sect-head .tog{flex:none;min-width:44px;min-height:44px;font-size:1.25rem}
+.opts-pick .bk{margin-bottom:.75rem}
+.addrow input{flex:1;min-width:0}
+input[readonly]{background:var(--line);color:var(--muted)}
