@@ -189,3 +189,6 @@ details.fb[open] summary{margin-bottom:.4rem}
 .grow>textarea{resize:none;overflow:hidden}
 .grow::after{content:attr(data-v) " ";white-space:pre-wrap;visibility:hidden;border:1px solid transparent;padding:.6rem .75rem}
 .addrow .xdel{flex:none;min-width:44px;min-height:44px}
+.sect-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.5rem}
+.sect-head h3{margin:0}
+.sect-head .tog{flex:none;min-width:44px;min-height:44px;font-size:1.25rem}

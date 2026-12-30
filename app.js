@@ -28,7 +28,7 @@ const ui={
   bkMatch:null,bk:{seats:1,kids:0,nome:"",cognome:"",email:"",tel:"",ch:{},editId:null},bkErr:[],bdelId:null,mailFor:null,
   set:{club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY},setErr:[],setLoaded:false,
   choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",
-  busy:false,err:"",loginErr:"",focusTo:null,attOpen:{}
+  busy:false,err:"",loginErr:"",focusTo:null,attOpen:{},catOpen:false
 };
 let dirty=false;
 
@@ -143,6 +143,7 @@ function route(){
   return {view:"admin",tab:"partite"};
 }
 function go(hh){
+  ui.catOpen=false;
   ui.err="";
   if(location.hash.replace(/^#/,"")===hh)render();
   else if(hh==="")history.pushState(null,"",location.pathname+location.search),render();
@@ -905,8 +906,12 @@ function bookingRow(m,b,ready){
 
 function catalogEditor(st){
   const list=st.options!==null?st.options:catalog();
+  const open=ui.catOpen;
   const edit=()=>{if(st.options===null){st.options=list.slice();st.orig=list.slice();}return st.options;};
-  return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Opzioni di prenotazione"),
+  const head=h("div",{class:"sect-head"},h("h3",{class:"lbl"},"Opzioni di prenotazione"),
+    h("button",{class:"btn sm tog",id:"st-cat-tog",type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Chiudi":"Apri")+" le opzioni di prenotazione",onClick:()=>{ui.catOpen=!ui.catOpen;render();}},open?"−":"+"));
+  if(!open)return h("div",{class:"f"},head);
+  return h("div",{class:"f"},head,
     list.map((n,i)=>h("div",{class:"addrow"},
       // il riquadro va a capo e cresce con il testo (data-v ne dà la misura al CSS)
       h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+i,rows:1,maxlength:"60","aria-label":"Opzione "+(i+1),value:n,
