@@ -906,8 +906,11 @@ function catalogEditor(st){
   const edit=()=>st.options!==null?st.options:(st.options=list.slice());
   return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Opzioni di prenotazione"),
     list.map((n,i)=>h("div",{class:"addrow"},
-      h("input",{id:"st-op-"+i,type:"text",maxlength:"60","aria-label":"Opzione "+(i+1),value:n,onInput:e=>{edit()[i]=e.target.value;}}),
-      h("button",{class:"btn danger sm",type:"button","aria-label":"Elimina l'opzione "+(i+1),onClick:()=>{edit().splice(i,1);render();}},"Elimina"))),
+      // il riquadro va a capo e cresce con il testo (data-v ne dà la misura al CSS)
+      h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+i,rows:1,maxlength:"60","aria-label":"Opzione "+(i+1),value:n,
+        onKeydown:e=>{if(e.key==="Enter")e.preventDefault();},
+        onInput:e=>{const v=e.target.value.replace(/\n/g," ");if(v!==e.target.value)e.target.value=v;edit()[i]=v;e.target.parentNode.dataset.v=v;}})),
+      h("button",{class:"btn danger sm xdel",type:"button","aria-label":"Elimina l'opzione "+(i+1),onClick:()=>{edit().splice(i,1);render();}},"X"))),
     addInput("st-new","Nuova opzione",st,"extra",()=>{
       const name=cleanOpts([st.extra||""])[0];
       if(!name)return;

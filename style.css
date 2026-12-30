@@ -185,3 +185,8 @@ details.fb[open] summary{margin-bottom:.4rem}
 .addrow{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
 .addrow input{flex:1;min-width:0}
 .opts-pick legend{padding:0}
+.grow{display:grid;flex:1;min-width:0}
+.grow>textarea,.grow::after{grid-area:1/1;line-height:1.45;overflow-wrap:anywhere}
+.grow>textarea{resize:none;overflow:hidden}
+.grow::after{content:attr(data-v) " ";white-space:pre-wrap;visibility:hidden;border:1px solid transparent;padding:.6rem .75rem}
+.addrow .xdel{flex:none;min-width:44px;min-height:44px}
