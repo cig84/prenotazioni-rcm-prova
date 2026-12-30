@@ -183,7 +183,6 @@ details.fb[open] summary{margin-bottom:.4rem}
 .presenze .tog{flex:none;min-width:44px;min-height:44px;font-size:1.25rem}
 .opts-pick{border:0;padding:0;margin-inline:0;min-width:0}
 .addrow{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
-.addrow input{flex:1;min-width:0}
 .opts-pick legend{padding:0}
 .grow{display:grid;flex:1;min-width:0}
 .grow>textarea,.grow::after{grid-area:1/1;line-height:1.45;overflow-wrap:anywhere}

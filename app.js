@@ -486,11 +486,13 @@ function removeBlock(m,name){
   return who.length?"Non puoi togliere «"+name+"»: è ancora scelta da "+who.join(", ")+". Cambia prima l'opzione in quelle prenotazioni o richieste.":"";
 }
 function addInput(id,label,obj,key,onAdd){
+  const hint="Solo consumazione -> 5€",value=obj[key]||"";
   return h("div",{class:"f"},h("label",{for:id},label),
     h("div",{class:"addrow"},
-      h("input",{id:id,type:"text",maxlength:"60",autocomplete:"off",placeholder:"Solo consumazione -> 5€",value:obj[key]||"",onInput:e=>{obj[key]=e.target.value;},
-        onKeydown:e=>{if(e.key==="Enter"){e.preventDefault();onAdd();}}}),
-      h("button",{class:"btn",type:"button","aria-label":"Aggiungi l'opzione",onClick:onAdd},"Aggiungi")));
+      h("div",{class:"grow","data-v":value||hint},h("textarea",{id:id,rows:1,maxlength:"60",autocomplete:"off",placeholder:hint,value:value,
+        onInput:e=>{const v=e.target.value.replace(/\n/g," ");if(v!==e.target.value)e.target.value=v;obj[key]=v;e.target.parentNode.dataset.v=v||hint;},
+        onKeydown:e=>{if(e.key==="Enter"){e.preventDefault();onAdd();}}})),
+      h("button",{class:"btn xdel",type:"button","aria-label":"Aggiungi l'opzione",onClick:onAdd},"+")));
 }
 function optionPicker(obj,p,m){
   const list=cleanOpts(catalog().concat(m?m.options:[],obj.opts));
@@ -903,41 +905,90 @@ function bookingRow(m,b,ready){
 
 function catalogEditor(st){
   const list=st.options!==null?st.options:catalog();
-  const edit=()=>st.options!==null?st.options:(st.options=list.slice());
+  const edit=()=>{if(st.options===null){st.options=list.slice();st.orig=list.slice();}return st.options;};
   return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Opzioni di prenotazione"),
     list.map((n,i)=>h("div",{class:"addrow"},
       // il riquadro va a capo e cresce con il testo (data-v ne dà la misura al CSS)
       h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+i,rows:1,maxlength:"60","aria-label":"Opzione "+(i+1),value:n,
         onKeydown:e=>{if(e.key==="Enter")e.preventDefault();},
-        onInput:e=>{const v=e.target.value.replace(/\n/g," ");if(v!==e.target.value)e.target.value=v;edit()[i]=v;e.target.parentNode.dataset.v=v;}})),
-      h("button",{class:"btn danger sm xdel",type:"button","aria-label":"Elimina l'opzione "+(i+1),onClick:()=>{edit().splice(i,1);render();}},"X"))),
+        onInput:e=>{const v=e.target.value.replace(/\n/g," ");if(v!==e.target.value)e.target.value=v;edit()[i]=v;e.target.parentNode.dataset.v=v;st.confirm=false;}})),
+      h("button",{class:"btn danger sm xdel",type:"button","aria-label":"Elimina l'opzione "+(i+1),onClick:()=>{edit().splice(i,1);st.orig.splice(i,1);st.confirm=false;render();}},"X"))),
     addInput("st-new","Nuova opzione",st,"extra",()=>{
       const name=cleanOpts([st.extra||""])[0];
       if(!name)return;
-      st.options=cleanOpts(edit().concat(name));st.extra="";render();
+      if(!cleanOpts(edit()).includes(name)){st.options.push(name);st.orig.push(null);}
+      st.extra="";st.confirm=false;render();
     }),
-    h("p",{class:"hint"},"Si salvano con «Salva le impostazioni». Le partite già create non cambiano."));
+    h("p",{class:"hint"},"Si salvano con «Salva le impostazioni». Se cambi un testo, si aggiorna anche nelle partite non ancora giocate. X toglie l'opzione solo da questo elenco."));
+}
+/* ---- Rinomina di un'opzione: vale anche per partite non giocate, prenotazioni e richieste ---- */
+function planRename(st){
+  const errs=[],map=new Map(),names=[];
+  (st.options||[]).forEach((v,i)=>{
+    const name=cleanOpts([v])[0],old=st.orig[i];
+    if(!name){if(old)errs.push("Il testo di «"+old+"» non può essere vuoto: per toglierla usa X.");return;}
+    if(names.includes(name))errs.push("Due opzioni hanno lo stesso testo: «"+name+"».");
+    names.push(name);
+    if(old&&old!==name)map.set(old,name);
+  });
+  const plan={errs:errs,map:map,matches:[],bookings:[],requests:[]};
+  if(!map.size||errs.length)return plan;
+  if(!matchesReady||!dbReady()||!requestsReady||requestsError){errs.push("Non posso ancora controllare partite e prenotazioni. Riprova tra poco.");return plan;}
+  const to=n=>map.has(n)?map.get(n):n,uses=x=>(x.choices||[]).some(c=>map.has(c.name));
+  const open=matches.filter(m=>!isPast(m)),ids=new Set(open.map(m=>m.id));
+  open.filter(m=>m.options.some(n=>map.has(n))).forEach(m=>{
+    const options=m.options.map(to);
+    if(new Set(options).size!==options.length)errs.push("«"+m.title+"» avrebbe due opzioni uguali: scegli un altro testo.");
+    plan.matches.push({id:m.id,data:{options:options}});
+  });
+  const choices=x=>x.choices.map(c=>Object.assign({},c,{name:to(c.name)}));
+  plan.bookings=bookings.filter(x=>ids.has(x.matchId)&&uses(x)).map(x=>({id:x.id,data:Object.assign({choices:choices(x)},Array.isArray(x.att)?{att:x.att.map(to)}:{})}));
+  plan.requests=requests.filter(x=>ids.has(x.matchId)&&uses(x)).map(x=>({id:x.id,data:{choices:choices(x)}}));
+  return plan;
+}
+const planCount=p=>p.matches.length+p.bookings.length+p.requests.length;
+function renameConfirm(st,save){
+  if(!st.confirm)return null;
+  const p=planRename(st);
+  if(p.errs.length||!planCount(p))return null;
+  const n=(k,one,many)=>k+" "+(k===1?one:many);
+  return h("div",{class:"bk",role:"alert"},
+    Array.from(p.map,x=>h("p",null,"«"+x[0]+"» diventa «"+x[1]+"»")),
+    h("p",null,"Si aggiornano "+n(p.matches.length,"partita","partite")+", "+n(p.bookings.length,"prenotazione","prenotazioni")+" e "+n(p.requests.length,"richiesta","richieste")+". Le mail già inviate non cambiano."),
+    h("div",{class:"acts"},
+      h("button",{class:"btn pri sm",id:"st-confirm",type:"button",disabled:ui.busy,onClick:()=>save(true)},"Conferma e aggiorna"),
+      h("button",{class:"btn sm",type:"button",onClick:()=>{st.confirm=false;render();}},"Annulla")));
 }
 function adminImpostazioni(){
   if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,options:null,extra:""};ui.setLoaded=true;}
   const st=ui.set;
-  return h("form",{class:"card",novalidate:true,onSubmit:e=>{
-      e.preventDefault();
-      const errs=[],lim=Number(st.defaultLimit);
-      if(!st.club.trim())errs.push("Scrivi il nome del club.");
-      if(String(st.defaultLimit).trim()===""||!Number.isInteger(lim)||lim<0)errs.push("Il limite predefinito deve essere un numero intero, zero o più.");
-      ui.setErr=errs;
-      if(errs.length){render();return;}
-      const club=st.club.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
-      run(async()=>{
-        const b=writeBatch(db);
-        const data={club:club,defaultLimit:lim,defaultReply:reply};
-        if(st.options!==null||S.options!==null||matchesReady)data.options=cleanOpts(st.options!==null?st.options:catalog());
-        b.set(doc(db,"settings","main"),data);
-        await b.commit();
-        ui.nm.limit=lim;
-      });
-    }},
+  const save=confirmed=>{
+    const errs=[],lim=Number(st.defaultLimit);
+    if(!st.club.trim())errs.push("Scrivi il nome del club.");
+    if(String(st.defaultLimit).trim()===""||!Number.isInteger(lim)||lim<0)errs.push("Il limite predefinito deve essere un numero intero, zero o più.");
+    const plan=planRename(st);
+    ui.setErr=errs.concat(plan.errs);
+    if(ui.setErr.length){st.confirm=false;render();return;}
+    // prima di toccare dati già esistenti si chiede conferma
+    if(planCount(plan)&&!confirmed){st.confirm=true;ui.focusTo="#st-confirm";render();return;}
+    const club=st.club.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
+    run(async()=>{
+      const b=writeBatch(db);
+      const data={club:club,defaultLimit:lim,defaultReply:reply};
+      if(st.options!==null||S.options!==null||matchesReady)data.options=cleanOpts(st.options!==null?st.options:catalog());
+      b.set(doc(db,"settings","main"),data);
+      // un unico blocco: o si aggiorna tutto o niente
+      plan.matches.forEach(x=>b.update(mref(x.id),x.data));
+      plan.bookings.forEach(x=>b.update(bref(x.id),x.data));
+      plan.requests.forEach(x=>b.update(qref(x.id),x.data));
+      await b.commit();
+      ui.nm.limit=lim;
+      ui.nm.opts=ui.nm.opts.map(n=>plan.map.get(n)||n);
+      if(plan.map.size)ui.editId=null;
+      ui.setLoaded=false;
+    });
+  };
+  return h("form",{class:"card",novalidate:true,onSubmit:e=>{e.preventDefault();save(false);}},
     h("h2",null,"Impostazioni"),
     fld("st-club","Nome del club","text",st,"club",{autocomplete:"off"}),
     fld("st-lim","Limite predefinito per le nuove partite","number",st,"defaultLimit",{min:"0",step:"1",inputmode:"numeric"}),
@@ -945,6 +996,7 @@ function adminImpostazioni(){
       h("textarea",{id:"st-reply",rows:8,value:st.defaultReply,onInput:e=>{st.defaultReply=e.target.value;}})),
     catalogEditor(st),
     errList(ui.setErr),
+    renameConfirm(st,save),
     h("div",{class:"acts"},h("button",{class:"btn pri",type:"submit",disabled:ui.busy},"Salva le impostazioni")));
 }
 
