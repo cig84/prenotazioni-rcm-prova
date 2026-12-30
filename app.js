@@ -719,7 +719,7 @@ function adminPrenotazioni(r){
         if(bk.tel.replace(/\D/g,"").length<6)errs.push("Inserisci un numero di telefono valido.");
         const kids=Number(bk.kids)||0;
         if(!Number.isInteger(kids)||kids<0||(kids>0&&kids>seats-1))errs.push("Con i bambini serve almeno un adulto.");
-        if(m.options.length){const cs=chSum(bk.ch,m.options);if(cs!==0&&cs!==adults(seats,kids))errs.push("Assegna il tipo di prenotazione a tutti i posti, oppure a nessuno.");}
+        if(m.options.length){const cs=chSum(bk.ch,m.options);if(cs!==adults(seats,kids))errs.push("Assegna un tipo di prenotazione a "+plural(adults(seats,kids))+" (bambini esclusi).");}
         if(!Number.isInteger(seats)||seats<1)errs.push("I posti devono essere almeno 1.");
         else if(t-old+seats>m.limit)errs.push("Superi il limite: restano "+plural(m.limit-(t-old))+". Alza il limite della partita per aggiungerne.");
         ui.bkErr=errs;
@@ -791,8 +791,9 @@ function adminPresenze(r){
   if(!matchesReady||!dbReady())return h("div",null,back,h("p",{class:"hint",role:"status"},"Carico la lista…"));
   if(!m||m.cleaned)return h("div",null,back,h("p",{class:"hint"},"La lista di questa partita non è disponibile."));
   const by=(a,b)=>String(a).localeCompare(String(b),"it",{sensitivity:"base"});
-  const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>by(a.nome,b.nome)||by(a.cognome,b.cognome));
   const full=b=>attOf(b).length===attKeys(b).length;
+  // prima chi manca ancora, poi le prenotazioni complete; in ogni gruppo per nome e cognome
+  const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>full(a)-full(b)||by(a.nome,b.nome)||by(a.cognome,b.cognome));
   const total=sumFor(m.id),here=sumFor(m.id,list.filter(full));
   return h("div",null,back,
     h("h2",{class:"sec"},"Lista presenze"),
