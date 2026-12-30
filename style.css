@@ -181,3 +181,7 @@ details.fb[open] summary{margin-bottom:.4rem}
 .chk-head{display:flex;align-items:center;gap:.5rem}
 .chk-head .chk{flex:1;min-width:0}
 .presenze .tog{flex:none;min-width:44px;min-height:44px;font-size:1.25rem}
+.opts-pick{border:0;padding:0;margin-inline:0;min-width:0}
+.addrow{display:flex;gap:.5rem;align-items:center;margin-bottom:.5rem}
+.addrow input{flex:1;min-width:0}
+.opts-pick legend{padding:0}
