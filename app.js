@@ -674,7 +674,7 @@ async function sendConfirm(m,b,custom){
   const cm=custom||confirmMail(m,b);
   try{await sendMail(b.email,cm.subject,cm.body,m);const ok="Prenotazione accettata. Mail di conferma inviata a "+b.email+".";ui.notice=ok;
     setTimeout(()=>{if(ui.notice!==ok)return;ui.notice="";const el=document.getElementById("notice");if(el)el.remove();},5000);}
-  catch(e){console.error(e);ui.notice="Prenotazione accettata, ma la mail di conferma a "+b.email+" non è partita. Usa «Mail di conferma» accanto alla prenotazione.";}
+  catch(e){console.error(e);ui.notice="Prenotazione accettata, ma la mail di conferma a "+b.email+" non è partita. Scrivigli con «Scrivi a "+b.nome+"» accanto alla prenotazione.";}
   render();
 }
 function acceptReq(m,q){
@@ -787,6 +787,7 @@ function manualForm(m,taken,ready){
   const bk=ui.bk,socio=ui.bkOpen==="socio",web=ui.bkOpen==="sito",editing=!!bk.editId;
   // il socio vede il prezzo della partita; le partite create senza prezzo li mostrano entrambi
   const own=SOCIO_OPTS.filter(o=>m.options.includes(o)),socioOpts=own.length?own:SOCIO_OPTS;
+  const fixed=own.length===1?own[0]:null; // con una sola opzione non c'è nulla da scegliere
   const maxQ=Math.max(MAX_PER,bk.seats);
   const bump=d=>{
     bk.seats=Math.min(maxQ,Math.max(1,bk.seats+d));
@@ -820,7 +821,7 @@ function manualForm(m,taken,ready){
       if(!bk.nome.trim())errs.push("Inserisci il nome.");
       if(socio){
         if(!bk.socio.trim())errs.push("Inserisci il numero di socio.");
-        if(chSum(bk.ch,socioOpts)!==need)errs.push("Assegna un tipo di prenotazione a "+plural(need)+" (bambini esclusi).");
+        if(!fixed&&chSum(bk.ch,socioOpts)!==need)errs.push("Assegna un tipo di prenotazione a "+plural(need)+" (bambini esclusi).");
       }
       else{
         if(!bk.cognome.trim())errs.push("Inserisci il cognome.");
@@ -833,7 +834,7 @@ function manualForm(m,taken,ready){
       if(errs.length){ui.focusTo=".err";render();return;}
       // l'email c'è solo sulle prenotazioni arrivate dal sito
       const data={seats:bk.seats,nome:bk.nome.trim(),cognome:socio?"":bk.cognome.trim(),email:web?bk.email.trim():"",
-        tel:socio?"":fullPhone(bk.cc,bk.tel),choices:chArray(bk.ch,socio?socioOpts:m.options)};
+        tel:socio?"":fullPhone(bk.cc,bk.tel),choices:socio&&fixed?[{name:fixed,qty:need}]:chArray(bk.ch,socio?socioOpts:m.options)};
       if(socio)data.socio=bk.socio.trim();
       if(bk.kids>0)data.kids=bk.kids;
       const editId=bk.editId;
@@ -858,7 +859,7 @@ function manualForm(m,taken,ready){
     socio?h("div",{class:"grid2"},bf("bk-nome","Nome","nome"),bf("bk-socionum","N° Socio","socio",{inputmode:"numeric",maxlength:"20"}))
       :h("div",{class:"grid2"},bf("bk-nome","Nome","nome"),bf("bk-cognome","Cognome","cognome")),
     web?bf("bk-email","Email","email",{type:"email",inputmode:"email",maxlength:"120"}):null,
-    socio?counters({options:socioOpts},bk.ch,need,false):phone(),
+    socio?(fixed?h("p",{class:"hint"},need+" × "+fixed):counters({options:socioOpts},bk.ch,need,false)):phone(),
     !socio&&m.options.length?counters(m,bk.ch,need,false):null,
     errList(ui.bkErr),
     h("div",{class:"acts"},
@@ -941,17 +942,18 @@ function adminPresenze(r){
   const total=sumFor(m.id),here=list.reduce((t,b)=>t+arrived(b),0);
   return h("div",null,back,
     h("h2",{class:"sec"},"Lista presenze"),
-    h("p",{class:"ttl"},m.title),
-    h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
-    h("p",{class:"seats","data-live":true},"Arrivati: "+here+" di "+total),
+    h("div",{class:"pin"},
+      h("p",{class:"ttl"},m.title),
+      h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
+      h("p",{class:"seats","data-live":true},"Arrivati: "+here+" di "+total)),
     list.length?h("ul",{class:"presenze"},list.map(b=>{
       const att=attOf(b),kids=Number(b.kids)||0,units=attUnits(b),subs=units.length>1||units[0].k!=="*"?units:null;
-      const name=b.nome+" "+b.cognome,done=full(b),open=!done||!!ui.attOpen[b.id];
+      const name=b.nome+" "+(b.socio?"Socio n° "+b.socio:b.cognome),done=full(b),open=!done||!!ui.attOpen[b.id];
       // quando la prenotazione diventa completa le opzioni si richiudono
       const save=next=>{delete ui.attOpen[b.id];setAtt(b,next);};
       return h("li",{class:"arow"},
         h("div",{class:"chk-head"},
-          checkRow("att-"+b.id,name+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")"+(b.socio?" · Socio "+b.socio:""),done,att.length>0&&!done,on=>save(on?units.map(u=>u.k):[])),
+          checkRow("att-"+b.id,name+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",done,att.length>0&&!done,on=>save(on?units.map(u=>u.k):[])),
           subs&&done?h("button",{class:"btn sm tog",id:"att-tog-"+b.id,type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Nascondi":"Mostra")+" le opzioni di "+name,onClick:()=>{ui.attOpen[b.id]=!open;render();}},open?"−":"+"):null),
         subs&&open?h("ul",null,subs.map((u,i)=>h("li",null,
           checkRow("att-"+b.id+"-"+i,u.label,att.includes(u.k),false,on=>{
@@ -977,13 +979,13 @@ function optionTotals(list){
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
-  const mailBox=mailing?composePanel("cf-"+b.id,Object.assign({to:b.email,m:m,onClose:()=>{ui.mailFor=null;}},confirmMail(m,b)),"Invia la conferma",async()=>{ui.mailFor=null;}):null;
+  const mailBox=mailing?composePanel("cf-"+b.id,{to:b.email,m:m,onClose:()=>{ui.mailFor=null;},subject:m.title+" del "+shortDate(m.date),body:"Ciao "+b.nome+",\n\n"},"Invia",async()=>{ui.mailFor=null;}):null;
   return h("article",{class:"arow"},
     h("div",{class:"ahead"},
       h("div",{class:"bk"},h("span",{class:"who"},b.nome+" "+b.cognome),h("span",{class:"sub"},[b.socio?"Socio n. "+b.socio:"",b.email,b.tel].filter(Boolean).join(" · ")),b.choices&&b.choices.length?[h("span",{class:"sub"},"Opzioni scelte:"),h("ul",{class:"opts sub"},b.choices.map(c=>h("li",null,c.qty+" × "+c.name)))]:null),
       h("div",{class:"tot"},h("strong",{class:"ttl"},plural(Number(b.seats)||0)),b.kids>0?h("span",{class:"sub"},kidsText(Number(b.kids))):null)),
     h("div",{class:"acts"},
-      !b.email?null:h("button",{class:"btn sm",type:"button",onClick:()=>{ui.mailFor=mailing?null:b.id;delete ui.comp["cf-"+b.id];render();}},mailing?"Chiudi la mail":"Mail di conferma"),
+      !b.email?null:h("button",{class:"btn sm",type:"button",onClick:()=>{ui.mailFor=mailing?null:b.id;delete ui.comp["cf-"+b.id];render();}},mailing?"Chiudi la mail":"Scrivi a "+b.nome),
       h("button",{class:"btn sm",type:"button",disabled:ui.busy||!ready,onClick:()=>{
         const kids=Number(b.kids)||0;
         ui.bk=Object.assign(newBk(),{seats:Number(b.seats)||1,kids:kids,kidsOpen:kids>0,nome:b.nome,cognome:b.cognome,socio:b.socio||"",email:b.email||"",ch:chMap(b.choices),editId:b.id},splitPhone(b.tel));
