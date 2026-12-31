@@ -14,7 +14,7 @@ const GS=["dom","lun","mar","mer","gio","ven","sab"];
 
 /* ---- Stato ---- */
 const DEFAULT_REPLY="Ciao {nome},\nper completare la richiesta per {partita}, {data} alle {ora}, distribuisci i tuoi posti tra le opzioni qui sotto e premi \"Invia richiesta\".\n\nRiceverai la nostra risposta via email.";
-const S={club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY,options:null};
+const S={club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY,opt:[null,null]};
 let matches=[],bookings=[],requests=[];
 let matchesReady=false,bookingsReady=false,requestsReady=false,authReady=false,slow=false;
 let user=null,loadError="",bookingsError="",requestsError="",unsubBookings=null,unsubRequests=null;
@@ -113,7 +113,13 @@ const isSolo=n=>/^solo consumazion[ei]/i.test(n);
 const typeBadge=m=>{const i=SOCIO_OPTS.findIndex(o=>m.options.includes(o));return i<0?null:h("span",{class:"badge"},"Da "+PRICES[i]);};
 const cleanOpts=list=>[...new Set(list.map(x=>String(x).trim().slice(0,60).trim()).filter(Boolean))];
 // elenco salvato nelle Impostazioni; finché non esiste si parte dalle opzioni delle partite già create
-const catalog=()=>(S.options!==null?S.options:cleanOpts(matches.flatMap(m=>m.options))).filter(n=>!isSolo(n));
+// due elenchi di opzioni, uno per tipo di partita: 0 = da 5€, 1 = da 10€
+const catalog=g=>(S.opt[g]||[]).filter(n=>!isSolo(n));
+const matchType=m=>SOCIO_OPTS.findIndex(o=>m.options.includes(o));
+function saveCatalog(g,next,fail){
+  S.opt[g]=next;
+  setDoc(doc(db,"settings","main"),{["options"+PRICES[g].replace("€","")]:next},{merge:true}).catch(e=>{console.error(e);ui.err=fail;render();});
+}
 
 function add(el,c){
   if(c===null||c===undefined||c===false)return;
@@ -501,7 +507,11 @@ function addInput(id,label,obj,key,onAdd){
       h("button",{class:"btn xdel",type:"button","aria-label":"Aggiungi l'opzione",onClick:onAdd},"+")));
 }
 function optionPicker(obj,p,m){
-  const list=cleanOpts(catalog().concat(m?m.options:[],obj.opts));
+  const g=m?matchType(m):SOCIO_OPTS.indexOf(obj.price);
+  const legend=h("legend",{class:"lbl"},"Altre opzioni (massimo "+(MAX_OPTS-1)+")");
+  if(!m&&g<0)return h("fieldset",{class:"f opts-pick"},legend,h("p",{class:"hint"},"Scegli prima 5€ o 10€."));
+  // le partite senza tipo (create prima) vedono tutti e due gli elenchi
+  const list=cleanOpts((g<0?catalog(0).concat(catalog(1)):catalog(g)).concat(m?m.options:[],m?obj.opts:[]));
   // "Solo consumazione" la decide il prezzo scelto alla creazione: niente casella
   const auto=!m||m.options.filter(isSolo).length===1;
   const max=m?MAX_OPTS:MAX_OPTS-1,shown=auto?list.filter(n=>!isSolo(n)):list;
@@ -510,7 +520,7 @@ function optionPicker(obj,p,m){
     obj.warn="";
     if(on&&obj.opts.length>=max)obj.warn=full;
     else if(!on&&m&&m.options.includes(name))obj.warn=removeBlock(m,name);
-    if(!obj.warn)obj.opts=list.filter(n=>n===name?on:obj.opts.includes(n));
+    if(!obj.warn)obj.opts=on?obj.opts.concat(name):obj.opts.filter(n=>n!==name);
     render();
   };
   const add=()=>{
@@ -518,14 +528,14 @@ function optionPicker(obj,p,m){
     if(!name)return;
     obj.warn="";obj.extra="";
     if(auto&&isSolo(name)){obj.warn=m?"Il prezzo di «Solo consumazione» si sceglie solo alla creazione della partita.":"«Solo consumazione» si sceglie con 5€ o 10€.";render();return;}
+    if(g>=0&&catalog(1-g).includes(name)){obj.warn="«"+name+"» è già tra le opzioni da "+PRICES[1-g]+": scegli un altro testo.";render();return;}
     if(!obj.opts.includes(name)){if(obj.opts.length<max)obj.opts=obj.opts.concat(name);else obj.warn=full;}
-    const next=cleanOpts(catalog().concat(name));
-    S.options=next;ui.setLoaded=false;
-    setDoc(doc(db,"settings","main"),{options:next},{merge:true}).catch(e=>{console.error(e);ui.err="Non riesco a salvare la nuova opzione nell'elenco.";render();});
+    if(g>=0)saveCatalog(g,cleanOpts(catalog(g).concat(name)),"Non riesco a salvare la nuova opzione nell'elenco.");
+    ui.setLoaded=false;
     render();
   };
-  return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},auto?"Altre opzioni (massimo "+(MAX_OPTS-1)+")":"Opzioni di prenotazione (almeno una, massimo "+MAX_OPTS+")"),
-    shown.length?shown.map((n,i)=>checkRow(p+"-op-"+i,n,obj.opts.includes(n),false,on=>toggle(n,on))):h("p",{class:"hint"},"Nessuna opzione salvata: aggiungila qui sotto."),
+  return h("fieldset",{class:"f opts-pick"},auto?legend:h("legend",{class:"lbl"},"Opzioni di prenotazione (almeno una, massimo "+MAX_OPTS+")"),
+    shown.length?shown.map((n,i)=>checkRow(p+"-op-"+i,n,obj.opts.includes(n),false,on=>toggle(n,on))):h("p",{class:"hint"},"Nessuna opzione salvata"+(g<0?".":" da "+PRICES[g]+": aggiungila qui sotto.")),
     obj.warn?h("p",{class:"err",role:"alert"},obj.warn):null,
     addInput(p+"-new","+ Nuova opzione",obj,"extra",add));
 }
@@ -538,7 +548,7 @@ function matchFields(obj,p,m){
       fld(p+"-l","Limite posti","number",obj,"limit",{min:"0",step:"1",inputmode:"numeric"})),
     m?null:h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Solo consumazione"),
       SOCIO_OPTS.map((o,i)=>h("label",{class:"chk",for:p+"-price-"+i},
-        h("input",{type:"radio",name:p+"-price",id:p+"-price-"+i,checked:obj.price===o,onChange:()=>{obj.price=o;}}),h("span",null,PRICES[i])))),
+        h("input",{type:"radio",name:p+"-price",id:p+"-price-"+i,checked:obj.price===o,onChange:()=>{obj.price=o;obj.warn="";render();}}),h("span",null,PRICES[i])))),
     optionPicker(obj,p,m));
 }
 function checkMatch(o,minLimit){
@@ -551,7 +561,7 @@ function checkMatch(o,minLimit){
   // nelle nuove partite (o.price definito) la prima opzione è "Solo consumazione" al prezzo scelto
   const isNew=o.price!==undefined;
   if(isNew&&!o.price)errs.push("Scegli il prezzo di «Solo consumazione»: 5€ o 10€.");
-  const opts=cleanOpts(isNew?[o.price].concat(o.opts.filter(n=>!isSolo(n))):o.opts).slice(0,MAX_OPTS);
+  const opts=cleanOpts(isNew?[o.price].concat(o.opts.filter(n=>catalog(SOCIO_OPTS.indexOf(o.price)).includes(n))):o.opts).slice(0,MAX_OPTS);
   if(!isNew&&!opts.length)errs.push("Spunta almeno un'opzione di prenotazione.");
   return {errs:errs,title:title,lim:lim,opts:opts};
 }
@@ -1011,54 +1021,54 @@ function confirmBox(text,id,onYes,onNo){
       h("button",{class:"btn sm",type:"button",onClick:onNo},"Annulla")));
 }
 function catalogEditor(st){
-  const list=st.options!==null?st.options:catalog();
   const open=ui.catOpen;
-  const edit=()=>{if(st.options===null){st.options=list.slice();st.orig=list.slice();}return st.options;};
   const head=h("div",{class:"sect-head"},h("h3",{class:"lbl"},"Opzioni di prenotazione"),
     h("button",{class:"btn sm tog",id:"st-cat-tog",type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Chiudi":"Apri")+" le opzioni di prenotazione",onClick:()=>{ui.catOpen=!ui.catOpen;ui.opDel=null;render();}},open?"−":"+"));
   if(!open)return h("div",{class:"f"},head);
-  return h("div",{class:"f"},head,
-    list.map((n,i)=>h("div",null,h("div",{class:"addrow"},
+  return h("div",{class:"f"},head,[0,1].map(g=>catalogGroup(st,g)));
+}
+function catalogGroup(st,g){
+  const L=st.lists[g],list=L.options!==null?L.options:catalog(g);
+  const edit=()=>{if(L.options===null){L.options=list.slice();L.orig=list.slice();}return L.options;};
+  return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Da "+PRICES[g]),
+    list.map((n,i)=>{const key=g+"-"+i;return h("div",null,h("div",{class:"addrow"},
       // il riquadro va a capo e cresce con il testo (data-v ne dà la misura al CSS)
-      h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+i,rows:1,maxlength:"60","aria-label":"Opzione "+(i+1),value:n,
+      h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+key,rows:1,maxlength:"60","aria-label":"Opzione da "+PRICES[g]+" numero "+(i+1),value:n,
         onKeydown:e=>{if(e.key==="Enter")e.preventDefault();},
         onInput:e=>{const v=e.target.value.replace(/\n/g," ");if(v!==e.target.value)e.target.value=v;edit()[i]=v;e.target.parentNode.dataset.v=v;st.confirm=false;}})),
-      h("button",{class:"btn danger sm xdel",id:"st-del-"+i,type:"button","aria-label":"Elimina l'opzione "+(i+1),onClick:()=>{ui.opDel=ui.opDel===i?null:i;render();}},"X")),
-      ui.opDel===i?confirmBox("«"+n+"» verrà tolta dall'elenco.","st-del-yes",
+      h("button",{class:"btn danger sm xdel",id:"st-del-"+key,type:"button","aria-label":"Elimina l'opzione da "+PRICES[g]+" numero "+(i+1),onClick:()=>{ui.opDel=ui.opDel===key?null:key;render();}},"X")),
+      ui.opDel===key?confirmBox("«"+n+"» verrà tolta dall'elenco.","st-del-yes",
         ()=>{
           ui.opDel=null;edit();
-          const saved=st.orig[i];
-          st.options.splice(i,1);st.orig.splice(i,1);st.confirm=false;ui.focusTo="#st-cat-tog";
+          const saved=L.orig[i];
+          L.options.splice(i,1);L.orig.splice(i,1);st.confirm=false;ui.focusTo="#st-cat-tog";
           // si salva subito solo l'eliminazione: le altre modifiche aspettano «Salva le impostazioni»
-          if(saved!==null){
-            const next=catalog().filter(x=>x!==saved);S.options=next;
-            setDoc(doc(db,"settings","main"),{options:next},{merge:true}).catch(e=>{console.error(e);ui.err="Non riesco a eliminare l'opzione. Controlla la connessione.";render();});
-          }
+          if(saved!==null)saveCatalog(g,catalog(g).filter(x=>x!==saved),"Non riesco a eliminare l'opzione. Controlla la connessione.");
           render();
         },
-        ()=>{ui.opDel=null;ui.focusTo="#st-del-"+i;render();}):null)),
-    st.warn?h("p",{class:"err",role:"alert"},st.warn):null,
-    addInput("st-new","Nuova opzione",st,"extra",()=>{
-      const name=cleanOpts([st.extra||""])[0];
+        ()=>{ui.opDel=null;ui.focusTo="#st-del-"+key;render();}):null);}),
+    L.warn?h("p",{class:"err",role:"alert"},L.warn):null,
+    addInput("st-new-"+g,"Nuova opzione da "+PRICES[g],L,"extra",()=>{
+      const name=cleanOpts([L.extra||""])[0];
       if(!name)return;
-      st.warn="";
-      if(isSolo(name)){st.warn="«Solo consumazione» è già prevista: si sceglie con 5€ o 10€ creando la partita.";render();return;}
+      L.warn="";
+      if(isSolo(name)){L.warn="«Solo consumazione» è già prevista: si sceglie con 5€ o 10€ creando la partita.";render();return;}
+      const other=st.lists[1-g];
+      if(cleanOpts(other.options!==null?other.options:catalog(1-g)).includes(name)){L.warn="«"+name+"» è già tra le opzioni da "+PRICES[1-g]+": scegli un altro testo.";render();return;}
       if(!cleanOpts(edit()).includes(name)){
-        const saved=catalog().includes(name);
-        st.options.push(name);st.orig.push(saved?null:name);
-        if(!saved){
-          const next=cleanOpts(catalog().concat(name));S.options=next;
-          setDoc(doc(db,"settings","main"),{options:next},{merge:true}).catch(e=>{console.error(e);ui.err="Non riesco a salvare la nuova opzione. Controlla la connessione.";render();});
-        }
+        const saved=catalog(g).includes(name);
+        L.options.push(name);L.orig.push(saved?null:name);
+        if(!saved)saveCatalog(g,cleanOpts(catalog(g).concat(name)),"Non riesco a salvare la nuova opzione. Controlla la connessione.");
       }
-      st.extra="";st.confirm=false;render();
+      L.extra="";st.confirm=false;render();
     }));
 }
 /* ---- Rinomina di un'opzione: vale anche per partite non giocate, prenotazioni e richieste ---- */
 function planRename(st){
   const errs=[],map=new Map(),names=[];
-  (st.options||[]).forEach((v,i)=>{
-    const name=cleanOpts([v])[0],old=st.orig[i];
+  const rows=[0,1].flatMap(g=>{const L=st.lists[g];return L.options===null?catalog(g).map(v=>[v,v]):L.options.map((v,i)=>[v,L.orig[i]]);});
+  rows.forEach(r=>{
+    const name=cleanOpts([r[0]])[0],old=r[1];
     if(!name){if(old)errs.push("Il testo di «"+old+"» non può essere vuoto: per toglierla usa X.");return;}
     if(names.includes(name))errs.push("Due opzioni hanno lo stesso testo: «"+name+"».");
     names.push(name);
@@ -1093,7 +1103,7 @@ function renameConfirm(st,save){
       h("button",{class:"btn sm",type:"button",onClick:()=>{st.confirm=false;render();}},"Annulla")));
 }
 function adminImpostazioni(){
-  if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,options:null,extra:""};ui.setLoaded=true;}
+  if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,lists:[{options:null,extra:""},{options:null,extra:""}]};ui.setLoaded=true;}
   const st=ui.set;
   const save=confirmed=>{
     const errs=[],lim=Number(st.defaultLimit);
@@ -1108,7 +1118,7 @@ function adminImpostazioni(){
     run(async()=>{
       const b=writeBatch(db);
       const data={club:club,defaultLimit:lim,defaultReply:reply};
-      if(st.options!==null||S.options!==null||matchesReady)data.options=cleanOpts(st.options!==null?st.options:catalog());
+      st.lists.forEach((L,g)=>{if(L.options!==null||S.opt[g]!==null)data["options"+PRICES[g].replace("€","")]=cleanOpts(L.options!==null?L.options:catalog(g));});
       b.set(doc(db,"settings","main"),data);
       // un unico blocco: o si aggiorna tutto o niente
       plan.matches.forEach(x=>b.update(mref(x.id),x.data));
@@ -1147,13 +1157,13 @@ function start(){
 
   onSnapshot(doc(db,"settings","main"),snap=>{
     const d=snap.exists()?snap.data():{};
-    const before=JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.options]);
+    const before=JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.opt]);
     S.club=d.club||"Roma Club";S.defaultReply=String(d.defaultReply||"").trim()||DEFAULT_REPLY;
     const lim=Number(d.defaultLimit);S.defaultLimit=Number.isInteger(lim)&&lim>=0?lim:25;
-    S.options=Array.isArray(d.options)?cleanOpts(d.options):null;
+    S.opt=[d.options5,d.options10].map(a=>Array.isArray(a)?cleanOpts(a):null);
     if(!ui.nm.title&&!ui.nm.date)ui.nm.limit=S.defaultLimit;
     document.title="Prenotazioni "+S.club;
-    if(before!==JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.options]))ui.setLoaded=false;
+    if(before!==JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.opt]))ui.setLoaded=false;
     requestRender();
   },e=>console.error(e));
 
