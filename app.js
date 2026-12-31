@@ -831,13 +831,21 @@ function adminPrenotazioni(r){
 }
 /* ---- Lista presenze ---- */
 // att = voci spuntate: i nomi delle opzioni consegnate, oppure "*" se la prenotazione non ha opzioni
-const attKeys=b=>b.choices&&b.choices.length?b.choices.map(c=>c.name):["*"];
-const attOf=b=>{const a=Array.isArray(b.att)?b.att:[];return attKeys(b).filter(k=>a.includes(k));};
+// una casella per ogni persona: una per opzione scelta (adulti) e una per bambino.
+// La chiave è "opzione\nnumero"; il nome vuoto indica i bambini
+function attUnits(b){
+  const kids=Number(b.kids)||0,out=[];
+  if(b.choices&&b.choices.length)b.choices.forEach(c=>{for(let i=0;i<c.qty;i++)out.push({k:c.name+"\n"+i,opt:c.name,label:c.name,n:1});});
+  else out.push({k:"*",opt:"*",label:"Adulti",n:(Number(b.seats)||0)-kids});
+  for(let i=0;i<kids;i++)out.push({k:"\nbambino\n"+i,opt:"",label:"Bambino sotto i 12 anni",n:1});
+  return out;
+}
+// le spunte salvate prima, con il solo nome dell'opzione, valgono per tutte le sue caselle
+const attOf=b=>{const a=Array.isArray(b.att)?b.att:[];return attUnits(b).filter(u=>a.includes(u.k)||a.includes(u.opt)).map(u=>u.k);};
 function keptAtt(prev,next){
   if(!prev)return [];
-  const qty=(b,k)=>k==="*"?Number(b.seats):((b.choices||[]).find(c=>c.name===k)||{}).qty;
-  const before=attOf(prev);
-  return attKeys(next).filter(k=>before.includes(k)&&qty(prev,k)===qty(next,k));
+  const before=attOf(prev),same=k=>k!=="*"||Number(prev.seats)===Number(next.seats);
+  return attUnits(next).map(u=>u.k).filter(k=>before.includes(k)&&same(k));
 }
 function setAtt(b,att){
   ui.err="";
@@ -854,29 +862,30 @@ function adminPresenze(r){
   if(!matchesReady||!dbReady())return h("div",null,back,h("p",{class:"hint",role:"status"},"Carico la lista…"));
   if(!m||m.cleaned)return h("div",null,back,h("p",{class:"hint"},"La lista di questa partita non è disponibile."));
   const by=(a,b)=>String(a).localeCompare(String(b),"it",{sensitivity:"base"});
-  const full=b=>attOf(b).length===attKeys(b).length;
+  const full=b=>attOf(b).length===attUnits(b).length;
+  const arrived=b=>full(b)?Number(b.seats)||0:attUnits(b).filter(u=>attOf(b).includes(u.k)).reduce((t,u)=>t+u.n,0);
   // prima chi manca ancora, poi le prenotazioni complete; in ogni gruppo per nome e cognome
   const list=bookings.filter(b=>b.matchId===m.id).sort((a,b)=>full(a)-full(b)||by(a.nome,b.nome)||by(a.cognome,b.cognome));
-  const total=sumFor(m.id),here=sumFor(m.id,list.filter(full));
+  const total=sumFor(m.id),here=list.reduce((t,b)=>t+arrived(b),0);
   return h("div",null,back,
     h("h2",{class:"sec"},"Lista presenze"),
     h("p",{class:"ttl"},m.title),
     h("p",{class:"sub"},longDate(m.date)+" · ore "+m.time),
     h("p",{class:"seats","data-live":true},"Arrivati: "+here+" di "+total),
     list.length?h("ul",{class:"presenze"},list.map(b=>{
-      const att=attOf(b),kids=Number(b.kids)||0,subs=b.choices&&b.choices.length?b.choices:null;
+      const att=attOf(b),kids=Number(b.kids)||0,units=attUnits(b),subs=units.length>1||units[0].k!=="*"?units:null;
       const name=b.nome+" "+b.cognome,done=full(b),open=!done||!!ui.attOpen[b.id];
       // quando la prenotazione diventa completa le opzioni si richiudono
       const save=next=>{delete ui.attOpen[b.id];setAtt(b,next);};
       return h("li",{class:"arow"},
         h("div",{class:"chk-head"},
-          checkRow("att-"+b.id,name+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",done,att.length>0&&!done,on=>save(on?attKeys(b):[])),
+          checkRow("att-"+b.id,name+" ("+plural(Number(b.seats)||0)+(kids?", "+kidsText(kids):"")+")",done,att.length>0&&!done,on=>save(on?units.map(u=>u.k):[])),
           subs&&done?h("button",{class:"btn sm tog",id:"att-tog-"+b.id,type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Nascondi":"Mostra")+" le opzioni di "+name,onClick:()=>{ui.attOpen[b.id]=!open;render();}},open?"−":"+"):null),
-        subs&&open?h("ul",null,subs.map((c,i)=>h("li",null,
-          checkRow("att-"+b.id+"-"+i,c.qty+" × "+c.name,att.includes(c.name),false,on=>{
-            const next=on?att.concat(c.name):att.filter(k=>k!==c.name);
+        subs&&open?h("ul",null,subs.map((u,i)=>h("li",null,
+          checkRow("att-"+b.id+"-"+i,u.label,att.includes(u.k),false,on=>{
+            const next=on?att.concat(u.k):att.filter(k=>k!==u.k);
             // l'ultima spunta nasconde la casella: il focus passa al tasto +
-            if(next.length===subs.length)ui.focusTo="#att-tog-"+b.id;
+            if(next.length===units.length)ui.focusTo="#att-tog-"+b.id;
             save(next);
           })))):null);
     })):h("p",{class:"hint"},"Nessuna prenotazione confermata per questa partita."));
@@ -988,7 +997,7 @@ function planRename(st){
     plan.matches.push({id:m.id,data:{options:options}});
   });
   const choices=x=>x.choices.map(c=>Object.assign({},c,{name:to(c.name)}));
-  plan.bookings=bookings.filter(x=>ids.has(x.matchId)&&uses(x)).map(x=>({id:x.id,data:Object.assign({choices:choices(x)},Array.isArray(x.att)?{att:x.att.map(to)}:{})}));
+  plan.bookings=bookings.filter(x=>ids.has(x.matchId)&&uses(x)).map(x=>({id:x.id,data:Object.assign({choices:choices(x)},Array.isArray(x.att)?{att:x.att.map(k=>{const p=k.split("\n");p[0]=to(p[0]);return p.join("\n");})}:{})}));
   plan.requests=requests.filter(x=>ids.has(x.matchId)&&uses(x)).map(x=>({id:x.id,data:{choices:choices(x)}}));
   return plan;
 }
