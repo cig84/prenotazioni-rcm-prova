@@ -195,3 +195,4 @@ details.fb[open] summary{margin-bottom:.4rem}
 .opts-pick .bk{margin-bottom:.75rem}
 .addrow input{flex:1;min-width:0}
 input[readonly]{background:var(--line);color:var(--muted)}
+.card.pick .btn{width:100%}
