@@ -107,11 +107,13 @@ async function callMailer(payload,withAdmin){
 const sendMail=(to,subject,body,m)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club,matchDate:m.date,matchTime:m.time},true);
 const MAX_OPTS=10;
 // le due "Solo consumazione": si sceglie il prezzo creando la partita; sono anche le sole opzioni dei soci
-const PRICES=["5€","10€"],SOCIO_OPTS=PRICES.map(p=>"Solo consumazione -> "+p);
-const isSolo=n=>/^solo consumazione/i.test(n);
+const PRICES=["5€","10€"],SOCIO_OPTS=["Solo consumazione -> 5€","Solo consumazioni -> 10€"];
+const isSolo=n=>/^solo consumazion[ei]/i.test(n);
+// tipo della partita (5€ o 10€), mostrato solo nell'area admin
+const typeBadge=m=>{const i=SOCIO_OPTS.findIndex(o=>m.options.includes(o));return i<0?null:h("span",{class:"badge"},"Da "+PRICES[i]);};
 const cleanOpts=list=>[...new Set(list.map(x=>String(x).trim().slice(0,60).trim()).filter(Boolean))];
 // elenco salvato nelle Impostazioni; finché non esiste si parte dalle opzioni delle partite già create
-const catalog=()=>S.options!==null?S.options:cleanOpts(matches.flatMap(m=>m.options));
+const catalog=()=>(S.options!==null?S.options:cleanOpts(matches.flatMap(m=>m.options))).filter(n=>!isSolo(n));
 
 function add(el,c){
   if(c===null||c===undefined||c===false)return;
@@ -585,7 +587,7 @@ function matchRow(m,past){
   return h("article",{class:"arow"+(past?" past":"")},
     h("div",{class:"ahead"},
       h("div",null,
-        h("strong",null,m.title,m.closed?h("span",{class:"badge"},"Chiusa"):autoClosed(m)&&!past?h("span",{class:"badge"},"Chiusa (4 ore prima)"):null),
+        h("strong",null,m.title,typeBadge(m),m.closed?h("span",{class:"badge"},"Chiusa"):autoClosed(m)&&!past?h("span",{class:"badge"},"Chiusa (4 ore prima)"):null),
         h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
       h("span",{class:"sub"},t+" confermati su "+m.limit+(past?"":" · liberi "+Math.max(0,m.limit-t)))),
     h("div",{class:"acts"},
@@ -887,7 +889,7 @@ function adminPrenotazioni(r){
   return h("div",null,
     h("div",{class:"card"},
       h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
-      h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
+      h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title,typeBadge(m)),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
       h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
       h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
       optionTotals(list),
@@ -1033,9 +1035,12 @@ function catalogEditor(st){
           render();
         },
         ()=>{ui.opDel=null;ui.focusTo="#st-del-"+i;render();}):null)),
+    st.warn?h("p",{class:"err",role:"alert"},st.warn):null,
     addInput("st-new","Nuova opzione",st,"extra",()=>{
       const name=cleanOpts([st.extra||""])[0];
       if(!name)return;
+      st.warn="";
+      if(isSolo(name)){st.warn="«Solo consumazione» è già prevista: si sceglie con 5€ o 10€ creando la partita.";render();return;}
       if(!cleanOpts(edit()).includes(name)){
         const saved=catalog().includes(name);
         st.options.push(name);st.orig.push(saved?null:name);
