@@ -508,7 +508,7 @@ function addInput(id,label,obj,key,onAdd){
 }
 function optionPicker(obj,p,m){
   const g=m?matchType(m):SOCIO_OPTS.indexOf(obj.price);
-  const legend=h("legend",{class:"lbl"},"Altre opzioni (massimo "+(MAX_OPTS-1)+")");
+  const legend=h("legend",{class:"lbl"},m?"Altre opzioni (massimo "+(MAX_OPTS-1)+")":"Altre opzioni");
   if(!m&&g<0)return h("fieldset",{class:"f opts-pick"},legend,h("p",{class:"hint"},"Scegli prima 5€ o 10€."));
   // le partite senza tipo (create prima) vedono tutti e due gli elenchi
   const list=cleanOpts((g<0?catalog(0).concat(catalog(1)):catalog(g)).concat(m?m.options:[],m?obj.opts:[]));
