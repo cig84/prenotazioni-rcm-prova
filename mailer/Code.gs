@@ -1,4 +1,4 @@
-// Servizio mail del Roma Club (Google Apps Script), versione 9.
+// Servizio mail del Roma Club (Google Apps Script), versione 10.
 // Si pubblica dall'account che spedisce le mail (romaclubmadrid.prenotazioni).
 // - Nuova richiesta: avvisa il presidente.
 // - Accetta / Rifiuta: invia la mail al richiedente (solo il presidente).
@@ -129,7 +129,8 @@ function attivaPromemoria() {
 function provaPromemoria() {
   const text = testoPromemoria();
   if (!text) throw new Error("Il testo è vuoto: scrivilo in Impostazioni e salva.");
-  inviaPromemoria(ADMIN_EMAIL, "Mario", {title: "Partita di prova", date: "", time: "20:45"}, text);
+  inviaPromemoria(ADMIN_EMAIL, "Mario", {title: "Partita di prova", date: "", time: "20:45"}, text,
+    {"Solo consumazione -> 5€": 2, "Consumazione + panino -> x€": 1});
 }
 
 function testoPromemoria() {
@@ -141,6 +142,17 @@ function testoPromemoria() {
 function str(doc, key) {
   const v = doc.fields && doc.fields[key];
   return v && v.stringValue ? v.stringValue : "";
+}
+
+// Somma le opzioni scelte in una prenotazione dentro "totale"
+function sommaOpzioni(doc, totale) {
+  const list = (((doc.fields || {}).choices || {}).arrayValue || {}).values || [];
+  list.forEach(function (v) {
+    const f = (v.mapValue || {}).fields || {};
+    const name = f.name && f.name.stringValue;
+    const qty = Number(f.qty && (f.qty.integerValue || f.qty.doubleValue)) || 0;
+    if (name && qty > 0) totale[name] = (totale[name] || 0) + qty;
+  });
 }
 
 function promemoria() {
@@ -163,13 +175,19 @@ function promemoria() {
       // Chi l'ha già ricevuta (impronte, non indirizzi). Cambiando data o ora si rimanda.
       const key = "rem_" + id + "_" + m.date + "_" + m.time;
       const sent = JSON.parse(props.getProperty(key) || "[]");
+      // Una mail per indirizzo, con le opzioni di tutte le sue prenotazioni sommate
+      const people = {};
       bookings.forEach(function (b) {
         const email = str(b, "email").trim().toLowerCase();
         if (str(b, "matchId") !== id || !EMAIL_RE.test(email)) return;
+        if (!people[email]) people[email] = {nome: str(b, "nome"), opzioni: {}};
+        sommaOpzioni(b, people[email].opzioni);
+      });
+      Object.keys(people).forEach(function (email) {
         const mark = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, email));
         if (sent.indexOf(mark) !== -1 || MailApp.getRemainingDailyQuota() < 1) return;
         try {
-          inviaPromemoria(email, str(b, "nome"), m, text);
+          inviaPromemoria(email, people[email].nome, m, text, people[email].opzioni);
           sent.push(mark);
           props.setProperty(key, JSON.stringify(sent));
         } catch (err) {
@@ -182,15 +200,16 @@ function promemoria() {
   }
 }
 
-function inviaPromemoria(to, nome, m, text) {
+function inviaPromemoria(to, nome, m, text, opzioni) {
   const hm = String(m.time).split(":");
   const ora = ("0" + ((Number(hm[0]) + 23) % 24)).slice(-2) + ":" + hm[1];
   const settings = fsGet("settings/main");
-  const val = {nome: nome, ora: ora, partita: m.title, firma: (settings && settings.signature) || SIGN};
+  const righe = Object.keys(opzioni).map(function (n) { return "• " + opzioni[n] + " × " + n; });
+  const val = {opzioni: righe.length ? ["Hai scelto:"].concat(righe).join("\n") : "", nome: nome, ora: ora, partita: m.title, firma: (settings && settings.signature) || SIGN};
   MailApp.sendEmail({
     to: to,
     subject: "Info per " + m.title,
-    body: text.replace(/\{(nome|ora|partita|firma)\}/g, function (x, k) { return val[k]; }),
+    body: text.replace(/\{(nome|ora|partita|firma|opzioni)\}/g, function (x, k) { return val[k]; }).replace(/\n{3,}/g, "\n\n"),
     replyTo: clubMail(m.date, m.time),
     name: CLUB
   });

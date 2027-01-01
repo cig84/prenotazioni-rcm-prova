@@ -1120,7 +1120,7 @@ function reminderField(st){
   const off=reminder===null;
   return mailSection("rem","st-rem","Mail info indirizzo",()=>[
     h("textarea",{id:"st-rem",rows:10,maxlength:3000,disabled:off?"":null,value:st.reminder!=null?st.reminder:(reminder||""),onInput:e=>{st.reminder=e.target.value;}}),
-    h("p",{class:"hint"},reminderError?"Non riesco a leggere questo testo: aggiorna le regole su Firebase.":"Parte 6 ore prima della partita. Oggetto: «Info per {partita}». Nel testo puoi usare {nome}, {ora} (un'ora prima dell'inizio), {partita} e {firma}. Se è vuoto non parte nessuna mail.")]);
+    h("p",{class:"hint"},reminderError?"Non riesco a leggere questo testo: aggiorna le regole su Firebase.":"Parte 6 ore prima della partita. Oggetto: «Info per {partita}». Nel testo puoi usare {nome}, {ora} (un'ora prima dell'inizio), {partita}, {opzioni} (le opzioni scelte) e {firma}. Se è vuoto non parte nessuna mail.")]);
 }
 function adminImpostazioni(){
   if(!ui.setLoaded){ui.set={sign:S.sign||SIGN,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,lists:[{options:null,extra:""},{options:null,extra:""}]};ui.setLoaded=true;}
