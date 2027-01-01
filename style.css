@@ -194,7 +194,7 @@ details.fb[open] summary{margin-bottom:.4rem}
 .sect-head .tog{flex:none;min-width:44px;min-height:44px;font-size:1.25rem}
 .opts-pick .bk{margin-bottom:.75rem}
 .addrow input{flex:1;min-width:0}
-input[readonly]{background:var(--line);color:var(--muted)}
+input[readonly],textarea[readonly]{background:var(--line);color:var(--muted)}
 .card.pick .btn{width:100%}
 .pin{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);padding-block:.5rem;border-bottom:1px solid var(--line);margin-bottom:.75rem}
 .pin p{margin:0}

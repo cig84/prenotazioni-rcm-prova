@@ -14,7 +14,7 @@ const GS=["dom","lun","mar","mer","gio","ven","sab"];
 
 /* ---- Stato ---- */
 const DEFAULT_REPLY="Ciao {nome},\nper completare la richiesta per {partita}, {data} alle {ora}, distribuisci i tuoi posti tra le opzioni qui sotto e premi \"Invia richiesta\".\n\nRiceverai la nostra risposta via email.";
-const S={club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY,opt:[null,null]};
+const S={sign:"",defaultLimit:25,defaultReply:DEFAULT_REPLY,opt:[null,null]};
 let matches=[],bookings=[],requests=[];
 let matchesReady=false,bookingsReady=false,requestsReady=false,authReady=false,slow=false;
 let user=null,loadError="",bookingsError="",requestsError="",unsubBookings=null,unsubRequests=null;
@@ -28,9 +28,9 @@ const ui={
   nm:{title:"",date:"",time:"",limit:25,opts:[],price:""},nmErr:[],
   editId:null,edit:null,editErr:[],delId:null,
   bkMatch:null,bk:null,bkErr:[],bdelId:null,mailFor:null,
-  set:{club:"Roma Club",defaultLimit:25,defaultReply:DEFAULT_REPLY},setErr:[],setLoaded:false,
+  set:{sign:"",defaultLimit:25,defaultReply:DEFAULT_REPLY},setErr:[],setLoaded:false,
   choices:{},acc:{},comp:{},rejId:null,writeId:null,focusRid:"",notice:"",
-  busy:false,err:"",loginErr:"",focusTo:null,attOpen:{},catOpen:false,qdelId:null,opDel:null,oldOpen:false, rejOpen:false
+  busy:false,err:"",loginErr:"",focusTo:null,attOpen:{},catOpen:false,mailOpen:{},qdelId:null,opDel:null,oldOpen:false, rejOpen:false
 };
 let dirty=false;
 
@@ -71,7 +71,8 @@ function sumFor(id,list){let t=0;(list||bookings).forEach(b=>{if(b.matchId===id)
 
 /* ---- Limite per richiesta e prefissi telefonici ---- */
 const MAX_PER=10;
-const SIGN="Roma Club Madrid 'Daniele De Rossi'";
+// Nome fisso di pagina e mittente; la firma in fondo alle mail si cambia in Impostazioni
+const CLUB="Roma Club Madrid",SIGN=CLUB+" 'Daniele De Rossi'";
 const COUNTRIES=(()=>{
   let dn=null;
   try{dn=new Intl.DisplayNames(["it"],{type:"region"});}catch(e){}
@@ -107,8 +108,9 @@ async function callMailer(payload,withAdmin){
   return j;
 }
 const delDate=d=>{const t=shortDate(d);return (/^(1|8|11)\D/.test(t)?"dell'":"del ")+t;};
-const writeDraft=(m,nome)=>({subject:m.title+" "+delDate(m.date),body:"Ciao "+nome+",\n\n\n"+SIGN});
-const sendMail=(to,subject,body,m)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club,matchDate:m.date,matchTime:m.time},true);
+const writeDraft=(m,nome)=>({subject:m.title+" "+delDate(m.date),body:"Ciao "+nome+",\n\n\n"+(S.sign||SIGN)});
+const signed=t=>String(t).replace(/\{firma\}/g,()=>S.sign||SIGN);
+const sendMail=(to,subject,body,m)=>callMailer({action:"send",to:to,subject:subject,body:signed(body),name:CLUB,matchDate:m.date,matchTime:m.time},true);
 const MAX_OPTS=10;
 // le due "Solo consumazione": si sceglie il prezzo creando la partita; sono anche le sole opzioni dei soci
 const PRICES=["5€","10€"],SOCIO_OPTS=["Solo consumazione -> 5€","Solo consumazioni -> 10€"];
@@ -159,7 +161,7 @@ function route(){
   return {view:"admin",tab:"partite"};
 }
 function go(hh){
-  ui.catOpen=false;ui.opDel=null;ui.qdelId=null;
+  ui.catOpen=false;ui.mailOpen={};ui.opDel=null;ui.qdelId=null;
   ui.err="";
   if(location.hash.replace(/^#/,"")===hh)render();
   else if(hh==="")history.pushState(null,"",location.pathname+location.search),render();
@@ -212,13 +214,12 @@ window.addEventListener("hashchange",()=>{ui.err="";render();});
 window.addEventListener("popstate",()=>render());
 
 // il nome nelle Impostazioni può già contenere la dedica: in testata va mostrata una volta sola
-const SUB_RE=/[\s\-–]*['"‘’“”«]*\s*Daniele\s+De\s+Rossi\s*['"‘’“”»]*\s*$/i;
 function shell(eyebrow,right,content){
   return h("div",null,
     h("header",{class:content.brand?"hd public":"hd"},h("div",{class:"hd-in"},
       h("div",{class:"hd-top"},h("span",{class:"eyebrow"},eyebrow),right),
       content.brand?h("div",{class:"brand"},h("img",{class:"logo",src:"logo.png",alt:"",width:"72",height:"72"}),
-        h("h1",{class:"h1"},S.club.replace(SUB_RE,""),h("span",{class:"sub-name"},"'Daniele De Rossi'"))):h("h1",{class:"sr"},S.club),
+        h("h1",{class:"h1"},CLUB,h("span",{class:"sub-name"},"'Daniele De Rossi'"))):h("h1",{class:"sr"},SIGN),
       content.lead?h("p",{class:"lead"},content.lead):null)),
     h("main",{class:"wrap"},content.body),
     content.brand?siteFooter():null);
@@ -379,7 +380,7 @@ function formPanel(m,cancel){
 }
 function fillText(m,q){
   const f=ui.form,vars={nome:f.nome.trim(),cognome:f.cognome.trim(),posti:plural(q),partita:m.title,data:longDate(m.date),ora:m.time,opzioni:""};
-  return String(S.defaultReply).replace(/\{(nome|cognome|posti|partita|data|ora|opzioni)\}/g,(_,k)=>vars[k]).replace(/\n{3,}/g,"\n\n").trim();
+  return signed(S.defaultReply).replace(/\{(nome|cognome|posti|partita|data|ora|opzioni)\}/g,(_,k)=>vars[k]).replace(/\n{3,}/g,"\n\n").trim();
 }
 function optionsPanel(m){
   const f=ui.form,q=f.q,need=adults(q,f.kids),ready=chSum(ui.pick,m.options)===need;
@@ -676,14 +677,14 @@ function composePanel(key,init,label,after){
 function rejectMail(m,q){
   const subject="Richiesta di prenotazione non accettata: "+m.title+" "+delDate(m.date);
   const body=["Ciao "+q.nome+",","purtroppo non possiamo accettare la tua richiesta di "+plural(q.seats)+" per "+m.title+", "+longDate(m.date)+".","",
-    "Motivo: ","","Se vuoi, puoi rispondere a questa mail per qualsiasi chiarimento.",SIGN].join("\n");
+    "Motivo: ","","Se vuoi, puoi rispondere a questa mail per qualsiasi chiarimento.",S.sign||SIGN].join("\n");
   return {subject:subject,body:body};
 }
 function confirmMail(m,b){
   const subject="Prenotazione confermata: "+m.title+" "+delDate(m.date);
   const lines=["Ciao "+b.nome+",","la tua prenotazione è confermata.","","Partita: "+m.title,"Data: "+longDate(m.date)+", ore "+m.time,"","Posti riservati: "+b.seats+(b.kids>0?" ("+kidsText(b.kids)+")":"")];
   if(b.choices&&b.choices.length)lines.push("Opzioni scelte:",...b.choices.map(c=>"    • "+c.qty+" × "+c.name));
-  lines.push("","Il giorno della partita ti invieremo l'indirizzo esatto.","Ci vediamo "+GL[parseD(m.date).getDay()]+"!","",SIGN);
+  lines.push("","Il giorno della partita ti invieremo l'indirizzo esatto.","Ci vediamo "+GL[parseD(m.date).getDay()]+"!","",S.sign||SIGN);
   return {subject:subject,body:lines.join("\n")};
 }
 async function sendConfirm(m,b,custom){
@@ -1107,28 +1108,36 @@ function renameConfirm(st,save){
       h("button",{class:"btn pri sm",id:"st-confirm",type:"button",disabled:ui.busy,onClick:()=>save(true)},"Conferma e aggiorna"),
       h("button",{class:"btn sm",type:"button",onClick:()=>{st.confirm=false;render();}},"Annulla")));
 }
+// Sezione richiudibile con +/−; il testo scritto resta in memoria anche da chiusa
+function mailSection(key,id,title,body){
+  const open=!!ui.mailOpen[key];
+  return h("div",{class:"f"},
+    h("div",{class:"sect-head"},open?h("label",{class:"lbl",for:id},title):h("span",{class:"lbl"},title),
+      h("button",{class:"btn sm tog",id:id+"-tog",type:"button","aria-expanded":open?"true":"false","aria-label":(open?"Chiudi":"Apri")+": "+title,onClick:()=>{ui.mailOpen[key]=!open;render();}},open?"−":"+")),
+    open?body():null);
+}
 function reminderField(st){
   const off=reminder===null;
-  return h("div",{class:"f"},h("label",{for:"st-rem"},"Mail automatica 6 ore prima della partita"),
+  return mailSection("rem","st-rem","Mail info indirizzo",()=>[
     h("textarea",{id:"st-rem",rows:10,maxlength:3000,disabled:off?"":null,value:st.reminder!=null?st.reminder:(reminder||""),onInput:e=>{st.reminder=e.target.value;}}),
-    h("p",{class:"hint"},reminderError?"Non riesco a leggere questo testo: aggiorna le regole su Firebase.":"Oggetto: «Info per {partita}». Nel testo puoi usare {nome}, {ora} (un'ora prima dell'inizio), {partita} e {firma}. Se è vuoto non parte nessuna mail."));
+    h("p",{class:"hint"},reminderError?"Non riesco a leggere questo testo: aggiorna le regole su Firebase.":"Parte 6 ore prima della partita. Oggetto: «Info per {partita}». Nel testo puoi usare {nome}, {ora} (un'ora prima dell'inizio), {partita} e {firma}. Se è vuoto non parte nessuna mail.")]);
 }
 function adminImpostazioni(){
-  if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,lists:[{options:null,extra:""},{options:null,extra:""}]};ui.setLoaded=true;}
+  if(!ui.setLoaded){ui.set={sign:S.sign||SIGN,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,lists:[{options:null,extra:""},{options:null,extra:""}]};ui.setLoaded=true;}
   const st=ui.set;
   const save=confirmed=>{
     const errs=[],lim=Number(st.defaultLimit);
-    if(!st.club.trim())errs.push("Scrivi il nome del club.");
+    if(!st.sign.trim())errs.push("Scrivi la firma.");
     if(String(st.defaultLimit).trim()===""||!Number.isInteger(lim)||lim<0)errs.push("Il limite predefinito deve essere un numero intero, zero o più.");
     const plan=planRename(st);
     ui.setErr=errs.concat(plan.errs);
     if(ui.setErr.length){st.confirm=false;render();return;}
     // prima di toccare dati già esistenti si chiede conferma
     if(planCount(plan)&&!confirmed){st.confirm=true;ui.focusTo="#st-confirm";render();return;}
-    const club=st.club.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
+    const sign=st.sign.trim(),reply=String(st.defaultReply||"").trim()||DEFAULT_REPLY;
     run(async()=>{
       const b=writeBatch(db);
-      const data={club:club,defaultLimit:lim,defaultReply:reply};
+      const data={signature:sign,defaultLimit:lim,defaultReply:reply};
       st.lists.forEach((L,g)=>{if(L.options!==null||S.opt[g]!==null)data["options"+PRICES[g].replace("€","")]=cleanOpts(L.options!==null?L.options:catalog(g));});
       b.set(doc(db,"settings","main"),data);
       // un unico blocco: o si aggiorna tutto o niente
@@ -1147,13 +1156,14 @@ function adminImpostazioni(){
   };
   return h("form",{class:"card",novalidate:true,onSubmit:e=>{e.preventDefault();save(false);}},
     h("h2",null,"Impostazioni"),
-    h("div",{class:"f"},h("label",{for:"st-club"},"Nome del club"),
+    h("div",{class:"f"},h("label",{for:"st-sign"},"Firma"),
       h("div",{class:"addrow"},
-        h("input",{id:"st-club",type:"text",autocomplete:"off",readonly:st.clubEdit?null:"",value:st.club,onInput:e=>{st.club=e.target.value;}}),
-        h("button",{class:"btn xdel",id:"st-club-edit",type:"button","aria-label":"Modifica il nome del club","aria-pressed":st.clubEdit?"true":"false",
-          onClick:()=>{st.clubEdit=!st.clubEdit;ui.focusTo=st.clubEdit?"#st-club":"#st-club-edit";render();}},"✎"))),
+        h("textarea",{id:"st-sign",rows:2,maxlength:300,readonly:st.signEdit?null:"",value:st.sign,onInput:e=>{st.sign=e.target.value;}}),
+        h("button",{class:"btn xdel",id:"st-sign-edit",type:"button","aria-label":"Modifica la firma","aria-pressed":st.signEdit?"true":"false",
+          onClick:()=>{st.signEdit=!st.signEdit;ui.focusTo=st.signEdit?"#st-sign":"#st-sign-edit";render();}},"✎")),
+      h("p",{class:"hint"},"Chiude le mail inviate; in «Mail info indirizzo» compare dove scrivi {firma}.")),
     fld("st-lim","Limite predefinito per le nuove partite","number",st,"defaultLimit",{min:"0",step:"1",inputmode:"numeric"}),
-    h("div",{class:"f"},h("label",{for:"st-reply"},"Testo predefinito della pagina di prenotazione"),
+    mailSection("reply","st-reply","Testo info prenotazione",()=>
       h("textarea",{id:"st-reply",rows:8,value:st.defaultReply,onInput:e=>{st.defaultReply=e.target.value;}})),
     reminderField(st),
     catalogEditor(st),
@@ -1172,13 +1182,13 @@ function start(){
 
   onSnapshot(doc(db,"settings","main"),snap=>{
     const d=snap.exists()?snap.data():{};
-    const before=JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.opt]);
-    S.club=d.club||"Roma Club";S.defaultReply=String(d.defaultReply||"").trim()||DEFAULT_REPLY;
+    const before=JSON.stringify([S.sign,S.defaultReply,S.defaultLimit,S.opt]);
+    S.sign=String(d.signature||"").trim();S.defaultReply=String(d.defaultReply||"").trim()||DEFAULT_REPLY;
     const lim=Number(d.defaultLimit);S.defaultLimit=Number.isInteger(lim)&&lim>=0?lim:25;
     S.opt=[d.options5,d.options10].map(a=>Array.isArray(a)?cleanOpts(a):null);
     if(!ui.nm.title&&!ui.nm.date)ui.nm.limit=S.defaultLimit;
-    document.title="Prenotazioni "+S.club;
-    if(before!==JSON.stringify([S.club,S.defaultReply,S.defaultLimit,S.opt]))ui.setLoaded=false;
+    document.title="Prenotazioni "+SIGN;
+    if(before!==JSON.stringify([S.sign,S.defaultReply,S.defaultLimit,S.opt]))ui.setLoaded=false;
     requestRender();
   },e=>console.error(e));
 

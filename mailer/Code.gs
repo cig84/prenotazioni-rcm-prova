@@ -1,4 +1,4 @@
-// Servizio mail del Roma Club (Google Apps Script), versione 8.
+// Servizio mail del Roma Club (Google Apps Script), versione 9.
 // Si pubblica dall'account che spedisce le mail (romaclubmadrid.prenotazioni).
 // - Nuova richiesta: avvisa il presidente.
 // - Accetta / Rifiuta: invia la mail al richiedente (solo il presidente).
@@ -18,7 +18,8 @@ const PROJECT_ID = "prenotazioni-roma-club-madrid";
 const DATA_HOURS = 24;   // dopo l'inizio della partita
 const MAIL_DAYS = 60;
 const REMINDER_HOURS = 6;   // prima dell'inizio della partita
-const SIGN = "Roma Club Madrid 'Daniele De Rossi'";
+const CLUB = "Roma Club Madrid";   // nome del mittente
+const SIGN = CLUB + " 'Daniele De Rossi'";   // firma se in Impostazioni non è scritta
 
 // Limiti contro gli abusi
 const MAX_PER_EMAIL_PER_HOUR = 3;
@@ -184,13 +185,14 @@ function promemoria() {
 function inviaPromemoria(to, nome, m, text) {
   const hm = String(m.time).split(":");
   const ora = ("0" + ((Number(hm[0]) + 23) % 24)).slice(-2) + ":" + hm[1];
-  const val = {nome: nome, ora: ora, partita: m.title, firma: SIGN};
+  const settings = fsGet("settings/main");
+  const val = {nome: nome, ora: ora, partita: m.title, firma: (settings && settings.signature) || SIGN};
   MailApp.sendEmail({
     to: to,
     subject: "Info per " + m.title,
     body: text.replace(/\{(nome|ora|partita|firma)\}/g, function (x, k) { return val[k]; }),
     replyTo: clubMail(m.date, m.time),
-    name: SIGN
+    name: CLUB
   });
 }
 
