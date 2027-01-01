@@ -110,7 +110,7 @@ const MAX_OPTS=10;
 const PRICES=["5€","10€"],SOCIO_OPTS=["Solo consumazione -> 5€","Solo consumazioni -> 10€"];
 const isSolo=n=>/^solo consumazion[ei]/i.test(n);
 // tipo della partita (5€ o 10€), mostrato solo nell'area admin
-const typeBadge=m=>{const i=SOCIO_OPTS.findIndex(o=>m.options.includes(o));return i<0?null:h("span",{class:"badge"},"Da "+PRICES[i]);};
+const typeBadge=m=>{const i=SOCIO_OPTS.findIndex(o=>m.options.includes(o));return i<0?null:h("span",{class:"badge"},PRICES[i]);};
 const cleanOpts=list=>[...new Set(list.map(x=>String(x).trim().slice(0,60).trim()).filter(Boolean))];
 // elenco salvato nelle Impostazioni; finché non esiste si parte dalle opzioni delle partite già create
 // due elenchi di opzioni, uno per tipo di partita: 0 = da 5€, 1 = da 10€
@@ -1030,7 +1030,7 @@ function catalogEditor(st){
 function catalogGroup(st,g){
   const L=st.lists[g],list=L.options!==null?L.options:catalog(g);
   const edit=()=>{if(L.options===null){L.options=list.slice();L.orig=list.slice();}return L.options;};
-  return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},"Da "+PRICES[g]),
+  return h("fieldset",{class:"f opts-pick"},h("legend",{class:"lbl"},PRICES[g]),
     list.map((n,i)=>{const key=g+"-"+i;return h("div",null,h("div",{class:"addrow"},
       // il riquadro va a capo e cresce con il testo (data-v ne dà la misura al CSS)
       h("div",{class:"grow","data-v":n},h("textarea",{id:"st-op-"+key,rows:1,maxlength:"60","aria-label":"Opzione da "+PRICES[g]+" numero "+(i+1),value:n,
