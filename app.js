@@ -104,6 +104,8 @@ async function callMailer(payload,withAdmin){
   if(!j.ok)throw {code:"mailer",message:j.error};
   return j;
 }
+const delDate=d=>{const t=shortDate(d);return (/^(1|8|11)\D/.test(t)?"dell'":"del ")+t;};
+const writeDraft=(m,nome)=>({subject:m.title+" "+delDate(m.date),body:"Ciao "+nome+",\n\n\n"+SIGN});
 const sendMail=(to,subject,body,m)=>callMailer({action:"send",to:to,subject:subject,body:body,name:S.club,matchDate:m.date,matchTime:m.time},true);
 const MAX_OPTS=10;
 // le due "Solo consumazione": si sceglie il prezzo creando la partita; sono anche le sole opzioni dei soci
@@ -670,13 +672,13 @@ function composePanel(key,init,label,after){
 
 /* ---- Richieste da gestire ---- */
 function rejectMail(m,q){
-  const subject="Richiesta di prenotazione non accettata: "+m.title+" del "+shortDate(m.date);
+  const subject="Richiesta di prenotazione non accettata: "+m.title+" "+delDate(m.date);
   const body=["Ciao "+q.nome+",","purtroppo non possiamo accettare la tua richiesta di "+plural(q.seats)+" per "+m.title+", "+longDate(m.date)+".","",
     "Motivo: ","","Se vuoi, puoi rispondere a questa mail per qualsiasi chiarimento.",SIGN].join("\n");
   return {subject:subject,body:body};
 }
 function confirmMail(m,b){
-  const subject="Prenotazione confermata: "+m.title+" del "+shortDate(m.date);
+  const subject="Prenotazione confermata: "+m.title+" "+delDate(m.date);
   const lines=["Ciao "+b.nome+",","la tua prenotazione è confermata.","","Partita: "+m.title,"Data: "+longDate(m.date)+", ore "+m.time,"","Posti riservati: "+b.seats+(b.kids>0?" ("+kidsText(b.kids)+")":"")];
   if(b.choices&&b.choices.length)lines.push("Opzioni scelte:",...b.choices.map(c=>"    • "+c.qty+" × "+c.name));
   lines.push("","Il giorno della partita ti invieremo l'indirizzo esatto.","Ci vediamo "+GL[parseD(m.date).getDay()]+"!","",SIGN);
@@ -739,13 +741,13 @@ function requestCard(m,q,ready){
         :h("button",{class:"btn danger sm",type:"button",disabled:ui.busy,onClick:()=>{ui.rejId=rejecting?null:q.id;ui.writeId=null;delete ui.comp["rej-"+q.id];render();}},rejecting?"Annulla":"Rifiuta"),
       h("button",{class:"btn sm",type:"button","aria-label":"Modifica la mail di conferma prima dell'invio","aria-pressed":acc.edit?"true":"false",title:"Modifica la mail di conferma",onClick:()=>{
         acc.edit=!acc.edit;if(acc.edit){acc.subject=cm.subject;acc.body=cm.body;}render();}},"✎"),
-      h("button",{class:"btn sm",type:"button",onClick:()=>{ui.writeId=writing?null:q.id;ui.rejId=null;delete ui.comp["w-"+q.id];render();}},writing?"Chiudi":"Scrivi al richiedente")),
+      h("button",{class:"btn sm",type:"button",onClick:()=>{ui.writeId=writing?null:q.id;ui.rejId=null;delete ui.comp["w-"+q.id];render();}},writing?"Chiudi":"Scrivi a "+q.nome)),
     q.rejected&&ui.qdelId===q.id?deleteRequestBox(q):null,
     accEditor,
     rejecting&&!q.rejected?composePanel("rej-"+q.id,Object.assign({to:q.email,m:m,
       check:c=>/Motivo:[ \t]*(\n|$)/.test(c.body)?"Scrivi il motivo dopo \"Motivo:\" prima di rifiutare.":"",
       onClose:()=>{ui.rejId=null;}},rejectMail(m,q)),"Rifiuta",async()=>{await updateDoc(qref(q.id),{status:"rejected"});ui.rejId=null;}):null,
-    writing?composePanel("w-"+q.id,{to:q.email,m:m,subject:"Re: richiesta prenotazione "+m.title+" del "+shortDate(m.date),body:"Ciao "+q.nome+",\n\n\n"+SIGN,onClose:()=>{ui.writeId=null;}},"Invia",async()=>{ui.writeId=null;}):null);
+    writing?composePanel("w-"+q.id,{to:q.email,m:m,...writeDraft(m,q.nome),onClose:()=>{ui.writeId=null;}},"Invia",async()=>{ui.writeId=null;}):null);
 }
 function deleteRequestBox(q){
   return confirmBox("La richiesta di "+q.nome+" "+q.cognome+" verrà eliminata.","qdel-yes",
@@ -892,7 +894,7 @@ function adminPrenotazioni(r){
   const t=bookingsReady?sumFor(m.id):m.taken,free=Math.max(0,m.limit-t),pct=m.limit>0?Math.min(100,Math.round(t/m.limit*100)):100;
   const ready=dbReady();
   const sel=h("select",{id:"bk-match","aria-label":"Partita",onChange:e=>go("gestione-prenotazioni-"+e.target.value)},
-    all.map(x=>h("option",{value:x.id},shortDate(x.date)+" · "+x.title)));
+    all.map(x=>h("option",{value:x.id},x.title+" · "+shortDate(x.date))));
   sel.value=m.id;
   if(m.cleaned)return h("div",null,
     h("div",{class:"f"},h("label",{for:"bk-match"},"Partita"),sel),
@@ -991,7 +993,7 @@ function optionTotals(list){
 }
 function bookingRow(m,b,ready){
   const mailing=ui.mailFor===b.id,deleting=ui.bdelId===b.id;
-  const mailBox=mailing?composePanel("cf-"+b.id,{to:b.email,m:m,onClose:()=>{ui.mailFor=null;},subject:m.title+" del "+shortDate(m.date),body:"Ciao "+b.nome+",\n\n"},"Invia",async()=>{ui.mailFor=null;}):null;
+  const mailBox=mailing?composePanel("cf-"+b.id,{to:b.email,m:m,onClose:()=>{ui.mailFor=null;},...writeDraft(m,b.nome)},"Invia",async()=>{ui.mailFor=null;}):null;
   return h("article",{class:"arow"},
     h("div",{class:"ahead"},
       h("div",{class:"bk"},h("span",{class:"who"},b.nome+" "+b.cognome),h("span",{class:"sub"},[b.socio?"Socio n. "+b.socio:"",b.email,b.tel].filter(Boolean).join(" · ")),b.choices&&b.choices.length?[h("span",{class:"sub"},"Opzioni scelte:"),h("ul",{class:"opts sub"},b.choices.map(c=>h("li",null,c.qty+" × "+c.name)))]:null),
