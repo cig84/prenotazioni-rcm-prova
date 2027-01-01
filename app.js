@@ -19,6 +19,8 @@ let matches=[],bookings=[],requests=[];
 let matchesReady=false,bookingsReady=false,requestsReady=false,authReady=false,slow=false;
 let user=null,loadError="",bookingsError="",requestsError="",unsubBookings=null,unsubRequests=null;
 let db=null,auth=null;
+// Testo della mail automatica: documento riservato al presidente (contiene l'indirizzo del ritrovo)
+let reminder=null,reminderError="",unsubReminder=null;
 
 const ui={
   open:null,nmOpen:false,bkOpen:false,step:"form",errs:[],limitMsg:"",draft:null,scrollTo:null,
@@ -907,8 +909,7 @@ function adminPrenotazioni(r){
       h("div",{class:"ahead"},h("strong",{class:"ttl"},m.title,typeBadge(m)),h("span",{class:"sub"},longDate(m.date)+" · ore "+m.time)),
       h("div",{class:"meter",role:"img","aria-label":t+" posti confermati su "+m.limit},h("i",{style:"width:"+pct+"%"})),
       h("p",{class:"seats"},t+" confermati · "+plural(free)+" liberi su "+m.limit+(m.closed?" · prenotazioni chiuse":"")),
-      optionTotals(list),
-      h("p",{class:"hint"},"Il limite si cambia nella scheda Partite, con Modifica.")),
+      optionTotals(list)),
     addForm,
     ui.notice?h("div",{class:"banner",id:"notice"},h("span",{"data-live":true},ui.notice),h("button",{class:"btn sm",type:"button",onClick:()=>{ui.notice="";render();}},"Chiudi")):null,
     requestsSection(m,ready),
@@ -1106,6 +1107,12 @@ function renameConfirm(st,save){
       h("button",{class:"btn pri sm",id:"st-confirm",type:"button",disabled:ui.busy,onClick:()=>save(true)},"Conferma e aggiorna"),
       h("button",{class:"btn sm",type:"button",onClick:()=>{st.confirm=false;render();}},"Annulla")));
 }
+function reminderField(st){
+  const off=reminder===null;
+  return h("div",{class:"f"},h("label",{for:"st-rem"},"Mail automatica 6 ore prima della partita"),
+    h("textarea",{id:"st-rem",rows:10,maxlength:3000,disabled:off?"":null,value:st.reminder!=null?st.reminder:(reminder||""),onInput:e=>{st.reminder=e.target.value;}}),
+    h("p",{class:"hint"},reminderError?"Non riesco a leggere questo testo: aggiorna le regole su Firebase.":"Oggetto: «Info per {partita}». Nel testo puoi usare {nome}, {ora} (un'ora prima dell'inizio), {partita} e {firma}. Se è vuoto non parte nessuna mail."));
+}
 function adminImpostazioni(){
   if(!ui.setLoaded){ui.set={club:S.club,defaultLimit:S.defaultLimit,defaultReply:S.defaultReply,lists:[{options:null,extra:""},{options:null,extra:""}]};ui.setLoaded=true;}
   const st=ui.set;
@@ -1129,6 +1136,9 @@ function adminImpostazioni(){
       plan.bookings.forEach(x=>b.update(bref(x.id),x.data));
       plan.requests.forEach(x=>b.update(qref(x.id),x.data));
       await b.commit();
+      // salvata a parte: se fallisce, il resto delle impostazioni è già al sicuro
+      if(st.reminder!=null&&st.reminder.trim()!==reminder)await setDoc(doc(db,"private","reminder"),{text:st.reminder.trim()});
+      st.reminder=null;
       ui.nm.limit=lim;
       ui.nm.opts=ui.nm.opts.map(n=>plan.map.get(n)||n);
       if(plan.map.size)ui.editId=null;
@@ -1145,6 +1155,7 @@ function adminImpostazioni(){
     fld("st-lim","Limite predefinito per le nuove partite","number",st,"defaultLimit",{min:"0",step:"1",inputmode:"numeric"}),
     h("div",{class:"f"},h("label",{for:"st-reply"},"Testo predefinito della pagina di prenotazione"),
       h("textarea",{id:"st-reply",rows:8,value:st.defaultReply,onInput:e=>{st.defaultReply=e.target.value;}})),
+    reminderField(st),
     catalogEditor(st),
     errList(ui.setErr),
     renameConfirm(st,save),
@@ -1187,9 +1198,14 @@ function start(){
     user=u;authReady=true;
     if(unsubBookings){unsubBookings();unsubBookings=null;}
     if(unsubRequests){unsubRequests();unsubRequests=null;}
+    if(unsubReminder){unsubReminder();unsubReminder=null;}
+    reminder=null;reminderError="";ui.set.reminder=null;
     bookings=[];bookingsReady=false;bookingsError="";
     requests=[];requestsReady=false;requestsError="";
     if(isAdmin()){
+      unsubReminder=onSnapshot(doc(db,"private","reminder"),snap=>{
+        reminder=String((snap.exists()&&snap.data().text)||"");reminderError="";requestRender();
+      },e=>{console.error(e);reminderError=e.code||"errore";requestRender();});
       unsubBookings=onSnapshot(collection(db,"bookings"),snap=>{
         bookings=snap.docs.map(d=>Object.assign({id:d.id},d.data()));
         bookingsReady=true;bookingsError="";

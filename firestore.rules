@@ -24,6 +24,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Testi riservati (es. la mail con l'indirizzo del ritrovo): solo il presidente
+    match /private/{id} {
+      allow read, write: if isAdmin();
+    }
+
     match /bookings/{id} {
       allow read, write: if isAdmin();
     }

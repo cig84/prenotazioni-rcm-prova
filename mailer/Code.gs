@@ -1,7 +1,8 @@
-// Servizio mail del Roma Club (Google Apps Script), versione 7.
+// Servizio mail del Roma Club (Google Apps Script), versione 8.
 // Si pubblica dall'account che spedisce le mail (romaclubmadrid.prenotazioni).
 // - Nuova richiesta: avvisa il presidente.
 // - Accetta / Rifiuta: invia la mail al richiedente (solo il presidente).
+// - Ogni 15 minuti: manda le informazioni a chi ha prenotato, 6 ore prima della partita.
 // - Ogni ora: cancella dati e mail delle partite iniziate da oltre 24 ore.
 // Usare solo in un account dedicato: la pulizia sposta nel Cestino TUTTA la posta vecchia.
 
@@ -16,6 +17,8 @@ const FIREBASE_API_KEY = "API_KEY";
 const PROJECT_ID = "prenotazioni-roma-club-madrid";
 const DATA_HOURS = 24;   // dopo l'inizio della partita
 const MAIL_DAYS = 60;
+const REMINDER_HOURS = 6;   // prima dell'inizio della partita
+const SIGN = "Roma Club Madrid 'Daniele De Rossi'";
 
 // Limiti contro gli abusi
 const MAX_PER_EMAIL_PER_HOUR = 3;
@@ -111,6 +114,86 @@ function provaAvviso() {
   notify("Partita di prova", "Mario", "Rossi");
 }
 
+// ---- Mail automatica prima della partita ----
+// Il testo si scrive nella pagina (Impostazioni): non va nel codice, contiene l'indirizzo.
+// Da eseguire una volta dall'editor: programma il controllo ogni 15 minuti
+function attivaPromemoria() {
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === "promemoria") ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger("promemoria").timeBased().everyMinutes(15).create();
+}
+
+// Manda a te (presidente) la mail di prova con il testo salvato
+function provaPromemoria() {
+  const text = testoPromemoria();
+  if (!text) throw new Error("Il testo è vuoto: scrivilo in Impostazioni e salva.");
+  inviaPromemoria(ADMIN_EMAIL, "Mario", {title: "Partita di prova", date: "", time: "20:45"}, text);
+}
+
+function testoPromemoria() {
+  const d = fsAuth("get", "projects/" + PROJECT_ID + "/databases/(default)/documents/private?pageSize=10");
+  const doc = (d.documents || []).filter(function (x) { return /\/private\/reminder$/.test(x.name); })[0];
+  return doc ? str(doc, "text").trim() : "";
+}
+
+function str(doc, key) {
+  const v = doc.fields && doc.fields[key];
+  return v && v.stringValue ? v.stringValue : "";
+}
+
+function promemoria() {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return;
+  try {
+    const now = Date.now();
+    const soon = fsList("matches").filter(function (d) {
+      const t = d.fields && d.fields.startAt && d.fields.startAt.timestampValue;
+      return t && now >= Date.parse(t) - REMINDER_HOURS * 3600000 && now < Date.parse(t);
+    });
+    if (!soon.length) return;
+    const text = testoPromemoria();
+    if (!text) return;
+    const bookings = fsList("bookings");
+    const props = PropertiesService.getScriptProperties();
+    soon.forEach(function (d) {
+      const id = d.name.split("/").pop();
+      const m = {title: str(d, "title"), date: str(d, "date"), time: str(d, "time")};
+      // Chi l'ha già ricevuta (impronte, non indirizzi). Cambiando data o ora si rimanda.
+      const key = "rem_" + id + "_" + m.date + "_" + m.time;
+      const sent = JSON.parse(props.getProperty(key) || "[]");
+      bookings.forEach(function (b) {
+        const email = str(b, "email").trim().toLowerCase();
+        if (str(b, "matchId") !== id || !EMAIL_RE.test(email)) return;
+        const mark = Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, email));
+        if (sent.indexOf(mark) !== -1 || MailApp.getRemainingDailyQuota() < 1) return;
+        try {
+          inviaPromemoria(email, str(b, "nome"), m, text);
+          sent.push(mark);
+          props.setProperty(key, JSON.stringify(sent));
+        } catch (err) {
+          console.error("promemoria non inviato: " + err);
+        }
+      });
+    });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function inviaPromemoria(to, nome, m, text) {
+  const hm = String(m.time).split(":");
+  const ora = ("0" + ((Number(hm[0]) + 23) % 24)).slice(-2) + ":" + hm[1];
+  const val = {nome: nome, ora: ora, partita: m.title, firma: SIGN};
+  MailApp.sendEmail({
+    to: to,
+    subject: "Info per " + m.title,
+    body: text.replace(/\{(nome|ora|partita|firma)\}/g, function (x, k) { return val[k]; }),
+    replyTo: clubMail(m.date, m.time),
+    name: SIGN
+  });
+}
+
 // ---- Pulizia automatica ----
 // Da eseguire una volta dall'editor: programma la pulizia ogni ora
 function attivaPulizia() {
@@ -127,8 +210,19 @@ function anteprima() {
 }
 
 function pulizia() {
+  pulisciPromemoria();
   pulisciDati(true);
   pulisciMail(true);
+}
+
+// Toglie i segni "già inviata" delle partite passate
+function pulisciPromemoria() {
+  const props = PropertiesService.getScriptProperties();
+  const limit = Utilities.formatDate(new Date(Date.now() - 2 * 86400000), "Europe/Madrid", "yyyy-MM-dd");
+  Object.keys(props.getProperties()).forEach(function (k) {
+    const x = /^rem_.*_(\d{4}-\d{2}-\d{2})_/.exec(k);
+    if (x && x[1] < limit) props.deleteProperty(k);
+  });
 }
 
 function pulisciDati(cancella) {
