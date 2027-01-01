@@ -110,6 +110,7 @@ const MAX_OPTS=10;
 const PRICES=["5€","10€"],SOCIO_OPTS=["Solo consumazione -> 5€","Solo consumazioni -> 10€"];
 const isSolo=n=>/^solo consumazion[ei]/i.test(n);
 // tipo della partita (5€ o 10€), mostrato solo nell'area admin
+const entryNote=(m,seats)=>{const i=matchType(m);return i<0?null:h("p",null,"L'entrata per questa partita dà diritto a "+(i?"2 consumazioni":"1 consumazione")+" per persona. Scegli "+(seats>1?"le opzioni":"l'opzione")+" che preferisci.");};
 const typeBadge=m=>{const i=SOCIO_OPTS.findIndex(o=>m.options.includes(o));return i<0?null:h("span",{class:"badge"},PRICES[i]);};
 const cleanOpts=list=>[...new Set(list.map(x=>String(x).trim().slice(0,60).trim()).filter(Boolean))];
 // elenco salvato nelle Impostazioni; finché non esiste si parte dalle opzioni delle partite già create
@@ -396,6 +397,7 @@ function optionsPanel(m){
   };
   return h("div",{class:"card",id:"panel-"+m.id},
     h("div",{class:"reply"},fillText(m,q)),
+    entryNote(m,need),
     counters(m,ui.pick,need,true,true),
     errList(ui.errs),
     h("div",{class:"acts"},
